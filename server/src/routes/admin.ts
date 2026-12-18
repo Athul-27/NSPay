@@ -1,0 +1,141 @@
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../lib/prisma.js";
+import { AppError } from "../lib/errors.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
+
+const router = Router();
+router.use(requireAuth, requireRole("ADMIN"));
+
+router.get("/users", async (_req, res, next) => {
+  try {
+    const users = await prisma.user.findMany({
+      select: { id: true, name: true, email: true, role: true, department: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    });
+    res.json({ users });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const roleSchema = z.object({
+  body: z.object({ role: z.enum(["REQUESTER", "APPROVER", "ADMIN"]) }),
+});
+
+router.patch("/users/:id/role", validate(roleSchema), async (req, res, next) => {
+  try {
+    const { body } = req.validated as { body: { role: "REQUESTER" | "APPROVER" | "ADMIN" } };
+    const user = await prisma.user.update({
+      where: { id: String(req.params.id) },
+      data: { role: body.role },
+      select: { id: true, name: true, email: true, role: true },
+    });
+    res.json({ user });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/templates", async (_req, res, next) => {
+  try {
+    const templates = await prisma.approvalTemplate.findMany({
+      include: {
+        steps: {
+          orderBy: { stepOrder: "asc" },
+          include: { approver: { select: { id: true, name: true, email: true } } },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    res.json({ templates });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const templateSchema = z.object({
+  body: z.object({
+    name: z.string().min(2).max(120),
+    requestType: z.enum(["MATERIAL", "SERVICE", "TRAVEL", "MISC"]),
+    approverIds: z.array(z.string().min(1)).min(1).max(10),
+  }),
+});
+
+router.post("/templates", validate(templateSchema), async (req, res, next) => {
+  try {
+    const { body } = req.validated as { body: { name: string; requestType: string; approverIds: string[] } };
+    const template = await prisma.approvalTemplate.create({
+      data: {
+        name: body.name,
+        requestType: body.requestType as "MATERIAL",
+        steps: {
+          create: body.approverIds.map((approverId, i) => ({ approverId, stepOrder: i + 1 })),
+        },
+      },
+      include: { steps: { include: { approver: { select: { id: true, name: true } } } } },
+    });
+    res.status(201).json({ template });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.patch("/templates/:id", async (req, res, next) => {
+  try {
+    const { isActive } = req.body as { isActive?: boolean };
+    if (typeof isActive !== "boolean") throw new AppError(422, "isActive (boolean) required");
+    const template = await prisma.approvalTemplate.update({
+      where: { id: req.params.id },
+      data: { isActive },
+    });
+    res.json({ template });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/policies", async (_req, res, next) => {
+  try {
+    const policies = await prisma.budgetPolicy.findMany({ orderBy: { department: "asc" } });
+    res.json({ policies: policies.map((p) => ({ ...p, monthlyLimitUsd: Number(p.monthlyLimitUsd) })) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const policySchema = z.object({
+  body: z.object({
+    department: z.string().min(2).max(80),
+    category: z.enum(["MATERIAL", "SERVICE", "TRAVEL", "MISC"]).nullish(),
+    monthlyLimitUsd: z.number().positive(),
+  }),
+});
+
+router.post("/policies", validate(policySchema), async (req, res, next) => {
+  try {
+    const { body } = req.validated as { body: { department: string; category?: string | null; monthlyLimitUsd: number } };
+    const policy = await prisma.budgetPolicy.create({
+      data: {
+        department: body.department,
+        category: body.category ?? null,
+        monthlyLimitUsd: body.monthlyLimitUsd,
+      },
+    });
+    res.status(201).json({ policy: { ...policy, monthlyLimitUsd: Number(policy.monthlyLimitUsd) } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete("/policies/:id", async (req, res, next) => {
+  try {
+    await prisma.budgetPolicy.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+export default router;

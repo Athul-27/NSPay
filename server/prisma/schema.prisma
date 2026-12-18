@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  REQUESTER
+  APPROVER
+  ADMIN
+}
+
+enum RequestType {
+  MATERIAL
+  SERVICE
+  TRAVEL
+  MISC
+}
+
+enum RequestStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum StepStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SKIPPED
+}
+
+enum ReimbStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(REQUESTER)
+  department   String?
+  createdAt    DateTime @default(now())
+
+  createdRequests PurchaseRequest[]   @relation("CreatedRequests")
+  approvalSteps   ApprovalStep[]
+  templateSteps   ApprovalStepTemplate[]
+  notifications   Notification[]
+  reimbursements  Reimbursement[]
+}
+
+model PurchaseRequest {
+  id            String        @id @default(cuid())
+  type          RequestType
+  title         String
+  description   String
+  amount        Decimal       @db.Decimal(14, 2)
+  currency      String        @default("USD")
+  projectId     String?
+  department    String
+  status        RequestStatus @default(DRAFT)
+  budgetWarning String?
+  createdById   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  createdBy      User             @relation("CreatedRequests", fields: [createdById], references: [id])
+  approvalSteps  ApprovalStep[]
+  travelRequest  TravelRequest?
+}
+
+model ApprovalTemplate {
+  id          String      @id @default(cuid())
+  name        String
+  requestType RequestType
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+
+  steps     ApprovalStepTemplate[]
+  instances ApprovalStep[]
+}
+
+model ApprovalStepTemplate {
+  id          String           @id @default(cuid())
+  templateId  String
+  approverId  String
+  stepOrder   Int
+
+  template ApprovalTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  approver User             @relation(fields: [approverId], references: [id])
+
+  @@unique([templateId, stepOrder])
+}
+
+model ApprovalStep {
+  id          String     @id @default(cuid())
+  requestId   String
+  templateId  String?
+  approverId  String
+  stepOrder   Int
+  status      StepStatus @default(PENDING)
+  comment     String?
+  decidedAt   DateTime?
+  createdAt   DateTime   @default(now())
+
+  request  PurchaseRequest  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  template ApprovalTemplate? @relation(fields: [templateId], references: [id])
+  approver User             @relation(fields: [approverId], references: [id])
+
+  @@unique([requestId, stepOrder])
+}
+
+model TravelRequest {
+  id            String   @id @default(cuid())
+  requestId     String   @unique
+  origin        String
+  destination   String
+  domestic      Boolean  @default(true)
+  departDate    DateTime
+  returnDate    DateTime
+  travelers     Int      @default(1)
+  estimatedCost Decimal? @db.Decimal(14, 2)
+  currency      String   @default("USD")
+
+  request         PurchaseRequest  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  reimbursements  Reimbursement[]
+}
+
+model Reimbursement {
+  id              String      @id @default(cuid())
+  travelRequestId String
+  requesterId     String
+  amount          Decimal     @db.Decimal(14, 2)
+  currency        String      @default("USD")
+  status          ReimbStatus @default(SUBMITTED)
+  submittedAt     DateTime    @default(now())
+
+  travelRequest TravelRequest @relation(fields: [travelRequestId], references: [id], onDelete: Cascade)
+  requester     User          @relation(fields: [requesterId], references: [id])
+  receipts      Receipt[]
+}
+
+model Receipt {
+  id              String   @id @default(cuid())
+  reimbursementId String
+  filePath        String
+  vendor          String
+  amount          Decimal  @db.Decimal(14, 2)
+  currency        String   @default("USD")
+  date            DateTime
+
+  reimbursement Reimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BudgetPolicy {
+  id             String  @id @default(cuid())
+  department     String
+  category       String?
+  monthlyLimitUsd Decimal @db.Decimal(14, 2)
+  isActive       Boolean @default(true)
+}
