@@ -30,6 +30,25 @@ const TYPES: RequestType[] = ["MATERIAL", "SERVICE", "TRAVEL", "MISC"];
 const STATUSES: RequestStatus[] = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID"];
 const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
 
+function RequestsIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5.5 3.5h9v13l-1.5-1.25L11.5 14 10 15.25 8.5 14l-1.5 1.25L5.5 16.5v-13Z"
+      />
+      <path strokeLinecap="round" d="M8 7h4M8 10h4" />
+    </svg>
+  );
+}
+
 export default function Requests() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState<ListParams>({});
@@ -75,13 +94,20 @@ export default function Requests() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Requests</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Browse, filter and export purchase requests
-          </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+            <RequestsIcon />
+          </div>
+          <div>
+            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+              Requests
+            </h1>
+            <p className="text-sm text-ink-muted">
+              Browse, filter and export purchase requests
+            </p>
+          </div>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => handleExport("xlsx")}>
@@ -95,16 +121,18 @@ export default function Requests() {
 
       {exportError && <ErrorBanner message={exportError} />}
 
-      <Card className="p-4">
+      <Card className="p-5">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             applySearch();
           }}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
         >
           <div>
-            <span className="mb-1 block text-sm font-medium text-slate-700">Search</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-ink-muted">
+              Search
+            </span>
             <div className="flex gap-2">
               <Input
                 value={search}
@@ -190,41 +218,44 @@ export default function Requests() {
       ) : (
         <Card>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-400">
-                  <th className="px-5 py-3 font-medium">Title</th>
-                  <th className="px-5 py-3 font-medium">Type</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Amount</th>
-                  <th className="px-5 py-3 font-medium">Department</th>
-                  <th className="px-5 py-3 font-medium">Requester</th>
-                  <th className="px-5 py-3 font-medium">Created</th>
+                <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
+                  <th className="px-6 py-2.5 font-medium">Title</th>
+                  <th className="px-4 py-2.5 font-medium">Type</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium">Amount</th>
+                  <th className="px-4 py-2.5 font-medium">Department</th>
+                  <th className="px-4 py-2.5 font-medium">Requester</th>
+                  <th className="px-6 py-2.5 font-medium">Created</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {requests.map((r) => (
-                  <tr key={r.id} className="transition-colors hover:bg-slate-50">
-                    <td className="px-5 py-3">
+                  <tr
+                    key={r.id}
+                    className="transition-colors hover:bg-surface-sunken/60"
+                  >
+                    <td className="px-6 py-3.5">
                       <Link
                         to={`/requests/${r.id}`}
-                        className="font-medium text-indigo-600 hover:text-indigo-800"
+                        className="font-medium text-accent hover:text-accent-strong"
                       >
                         {r.title}
                       </Link>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-3.5">
                       <TypeBadge type={r.type} />
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-3.5">
                       <StatusBadge status={r.status} />
                     </td>
-                    <td className="px-5 py-3 font-medium text-slate-900">
+                    <td className="px-4 py-3.5 font-medium text-ink">
                       {formatMoney(r.amount, r.currency)}
                     </td>
-                    <td className="px-5 py-3 text-slate-600">{r.department}</td>
-                    <td className="px-5 py-3 text-slate-600">{r.createdBy.name}</td>
-                    <td className="px-5 py-3 text-slate-500">
+                    <td className="px-4 py-3.5 text-ink-muted">{r.department}</td>
+                    <td className="px-4 py-3.5 text-ink-muted">{r.createdBy.name}</td>
+                    <td className="px-6 py-3.5 text-ink-muted">
                       {formatDate(r.createdAt)}
                     </td>
                   </tr>

@@ -34,6 +34,22 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "policies", label: "Budget policies" },
 ];
 
+function AdminIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path strokeLinecap="round" d="M3 6.25h8.5M15.5 6.25H17M3 13.75h1.5M8.5 13.75H17" />
+      <circle cx="13.5" cy="6.25" r="2" />
+      <circle cx="6.5" cy="13.75" r="2" />
+    </svg>
+  );
+}
+
 export default function Admin() {
   const { user } = useAuth();
   const [tab, setTab] = useState<TabId>("users");
@@ -178,22 +194,31 @@ export default function Admin() {
   const approverCandidates = users.filter((u) => u.role === "APPROVER" || u.role === "ADMIN");
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Admin</h1>
-        <p className="text-sm text-slate-500">
-          Manage users, approval templates and budget policies
-        </p>
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <AdminIcon />
+        </div>
+        <div>
+          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+            Admin
+          </h1>
+          <p className="text-sm text-ink-muted">
+            Manage users, approval templates and budget policies
+          </p>
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+      <div className="inline-flex gap-1 rounded-card border border-border bg-surface p-1 shadow-control">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
-              tab === t.id ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"
+            className={`rounded-control px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              tab === t.id
+                ? "bg-accent text-white shadow-control"
+                : "text-ink-muted hover:bg-surface-sunken hover:text-ink"
             }`}
           >
             {t.label}
@@ -204,27 +229,32 @@ export default function Admin() {
       {initialLoading ? (
         <PageSpinner />
       ) : tab === "users" ? (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {usersError && <ErrorBanner message={usersError} />}
           <Card>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                    <th className="px-4 py-3">Name</th>
-                    <th className="px-4 py-3">Email</th>
-                    <th className="px-4 py-3">Department</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Created</th>
+                  <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
+                    <th className="px-6 py-2.5 font-medium">Name</th>
+                    <th className="px-4 py-2.5 font-medium">Email</th>
+                    <th className="px-4 py-2.5 font-medium">Department</th>
+                    <th className="px-4 py-2.5 font-medium">Role</th>
+                    <th className="px-4 py-2.5 font-medium">Created</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border">
                   {users.map((u) => (
-                    <tr key={u.id}>
-                      <td className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
-                      <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                      <td className="px-4 py-3 text-slate-600">{u.department ?? "—"}</td>
-                      <td className="px-4 py-3">
+                    <tr
+                      key={u.id}
+                      className="transition-colors hover:bg-surface-sunken/60"
+                    >
+                      <td className="px-6 py-3.5 font-medium text-ink">{u.name}</td>
+                      <td className="px-4 py-3.5 text-ink-muted">{u.email}</td>
+                      <td className="px-4 py-3.5 text-ink-muted">
+                        {u.department ?? "—"}
+                      </td>
+                      <td className="px-4 py-3.5">
                         <Select
                           className="w-36 py-1.5"
                           value={u.role}
@@ -236,7 +266,9 @@ export default function Admin() {
                           <option value="ADMIN">ADMIN</option>
                         </Select>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{formatDate(u.createdAt)}</td>
+                      <td className="px-4 py-3.5 text-ink-muted">
+                        {formatDate(u.createdAt)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -254,16 +286,18 @@ export default function Admin() {
             />
           ) : (
             templates.map((t) => (
-              <Card key={t.id} className="p-5">
+              <Card key={t.id} className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-slate-900">{t.name}</span>
+                    <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+                      {t.name}
+                    </span>
                     <TypeBadge type={t.requestType} />
                     <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      className={`inline-flex items-center rounded-pill px-2.5 py-1 text-xs font-medium ${
                         t.isActive
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-slate-100 text-slate-600"
+                          ? "bg-success-soft text-success-strong"
+                          : "bg-surface-sunken text-ink-muted"
                       }`}
                     >
                       {t.isActive ? "Active" : "Inactive"}
@@ -277,12 +311,23 @@ export default function Admin() {
                     {t.isActive ? "Deactivate" : "Activate"}
                   </Button>
                 </div>
-                <ol className="mt-3 space-y-1 text-sm text-slate-600">
+                <ol className="mt-4 space-y-2.5">
                   {[...t.steps]
                     .sort((a, b) => a.stepOrder - b.stepOrder)
                     .map((s) => (
-                      <li key={s.id}>
-                        Step {s.stepOrder} — {s.approver.name} ({s.approver.email})
+                      <li
+                        key={s.id}
+                        className="flex items-center gap-2.5 text-sm text-ink-muted"
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent-strong">
+                          {s.stepOrder}
+                        </span>
+                        <span>
+                          <span className="font-medium text-ink">
+                            {s.approver.name}
+                          </span>{" "}
+                          ({s.approver.email})
+                        </span>
                       </li>
                     ))}
                 </ol>
@@ -290,9 +335,11 @@ export default function Admin() {
             ))
           )}
 
-          <Card className="p-5">
-            <h2 className="text-base font-semibold text-slate-900">New template</h2>
-            <div className="mt-4 space-y-4">
+          <Card className="p-6">
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              New template
+            </h2>
+            <div className="mt-5 space-y-5">
               <Field label="Name">
                 <Input
                   value={tplName}
@@ -312,15 +359,20 @@ export default function Admin() {
                 </Select>
               </Field>
               <div>
-                <span className="mb-2 block text-sm font-medium text-slate-700">Approvers</span>
-                <div className="space-y-2">
+                <span className="mb-2.5 block text-[13px] font-medium text-ink-muted">
+                  Approvers
+                </span>
+                <div className="space-y-1">
                   {approverCandidates.length === 0 && (
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-ink-muted">
                       No approvers available. Promote a user to APPROVER first.
                     </p>
                   )}
                   {approverCandidates.map((u) => (
-                    <label key={u.id} className="flex items-center gap-2 text-sm text-slate-700">
+                    <label
+                      key={u.id}
+                      className="flex items-center gap-2.5 rounded-control px-2.5 py-2 text-sm text-ink transition-colors hover:bg-surface-sunken"
+                    >
                       <input
                         type="checkbox"
                         checked={tplApprovers.includes(u.id)}
@@ -331,10 +383,13 @@ export default function Admin() {
                               : ids.filter((id) => id !== u.id)
                           )
                         }
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        className="h-4 w-4 shrink-0 rounded-sm accent-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       />
-                      <span>
-                        {u.name} <span className="text-slate-400">({u.email})</span>
+                      <span className="font-medium text-ink">
+                        {u.name}{" "}
+                        <span className="font-normal text-ink-faint">
+                          ({u.email})
+                        </span>
                       </span>
                     </label>
                   ))}
@@ -358,26 +413,33 @@ export default function Admin() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                    <th className="px-4 py-3">Department</th>
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3">Monthly limit</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                  <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
+                    <th className="px-6 py-2.5 font-medium">Department</th>
+                    <th className="px-4 py-2.5 font-medium">Category</th>
+                    <th className="px-4 py-2.5 font-medium">Monthly limit</th>
+                    <th className="px-6 py-2.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border">
                   {policies.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-4 py-3 font-medium text-slate-900">{p.department}</td>
-                      <td className="px-4 py-3 text-slate-600">{p.category ?? "Any"}</td>
-                      <td className="px-4 py-3 text-slate-900">
+                    <tr
+                      key={p.id}
+                      className="transition-colors hover:bg-surface-sunken/60"
+                    >
+                      <td className="px-6 py-3.5 font-medium text-ink">
+                        {p.department}
+                      </td>
+                      <td className="px-4 py-3.5 text-ink-muted">
+                        {p.category ?? "Any"}
+                      </td>
+                      <td className="px-4 py-3.5 font-medium text-ink">
                         {formatMoney(p.monthlyLimitUsd, "USD")}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-6 py-3.5 text-right">
                         <Button
                           type="button"
                           variant="ghost"
-                          className="text-rose-600 hover:bg-rose-50"
+                          className="text-danger hover:bg-danger-soft"
                           onClick={() => void removePolicy(p)}
                         >
                           Delete
@@ -390,9 +452,11 @@ export default function Admin() {
             </div>
           </Card>
 
-          <Card className="p-5">
-            <h2 className="text-base font-semibold text-slate-900">New policy</h2>
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Card className="p-6">
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              New policy
+            </h2>
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="Department">
                 <Input
                   value={polDepartment}

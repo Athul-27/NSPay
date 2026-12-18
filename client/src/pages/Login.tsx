@@ -21,15 +21,15 @@ export default function Login() {
   const [pending, setPending] = useState(false);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
       <Card className="w-full max-w-md p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-lg font-bold text-white">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-lg font-bold text-white shadow-control">
             P
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">ProcureFlow</h1>
-            <p className="text-sm text-slate-500">AI-native procurement &amp; travel approvals</p>
+            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">ProcureFlow</h1>
+            <p className="text-sm text-ink-muted">AI-native procurement &amp; travel approvals</p>
           </div>
         </div>
 
@@ -73,8 +73,8 @@ export default function Login() {
           </Button>
         </form>
 
-        <div className="mt-6 border-t border-slate-200 pt-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="mt-6 border-t border-border pt-4">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-faint">
             Demo accounts (password: password123)
           </p>
           <div className="flex flex-wrap gap-2">
@@ -96,9 +96,9 @@ export default function Login() {
           </div>
         </div>
 
-        <p className="mt-6 text-center text-sm text-slate-500">
+        <p className="mt-6 text-center text-sm text-ink-muted">
           New here?{" "}
-          <Link to="/register" className="font-medium text-indigo-600 hover:text-indigo-700">
+          <Link to="/register" className="font-medium text-accent transition-colors hover:text-accent-strong">
             Create an account
           </Link>
         </p>

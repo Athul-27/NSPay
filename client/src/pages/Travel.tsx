@@ -24,6 +24,24 @@ import {
 
 const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
 
+function TravelIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M17.5 2.5 2.5 8.75l6 2.25m8.75-8.5-6.25 15-2.5-6.5m8.75-8.5-8.75 8.5"
+      />
+    </svg>
+  );
+}
+
 interface FormState {
   title: string;
   description: string;
@@ -152,16 +170,23 @@ export default function Travel() {
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Travel</h1>
-        <p className="text-sm text-slate-500">Create travel requests and track their status</p>
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <TravelIcon />
+        </div>
+        <div>
+          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">Travel</h1>
+          <p className="text-sm text-ink-muted">Create travel requests and track their status</p>
+        </div>
       </div>
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <Card className="w-full shrink-0 p-5 lg:w-96">
-          <h2 className="text-base font-semibold text-slate-900">New travel request</h2>
-          <div className="mt-4 space-y-4">
+        <Card className="w-full shrink-0 p-6 lg:w-96">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+            New travel request
+          </h2>
+          <div className="mt-5 space-y-4">
             <Field label="Title">
               <Input
                 value={form.title}
@@ -228,12 +253,12 @@ export default function Travel() {
                 />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <label className="flex items-center gap-2.5 text-sm text-ink">
               <input
                 type="checkbox"
                 checked={form.domestic}
                 onChange={(e) => set("domestic", e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="h-4 w-4 shrink-0 accent-accent"
               />
               Domestic trip
             </label>
@@ -276,19 +301,31 @@ export default function Travel() {
 
             {submitError && <ErrorBanner message={submitError} />}
             {success && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                {success}
+              <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+                <svg
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                >
+                  <circle cx="10" cy="10" r="7.25" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m7 10 2 2 4-4.5" />
+                </svg>
+                <span>{success}</span>
               </div>
             )}
 
-            <Button
-              type="button"
-              className="w-full"
-              disabled={submitting}
-              onClick={() => void submit()}
-            >
-              {submitting ? "Submitting…" : "Submit travel request"}
-            </Button>
+            <div className="border-t border-border pt-5">
+              <Button
+                type="button"
+                className="w-full"
+                disabled={submitting}
+                onClick={() => void submit()}
+              >
+                {submitting ? "Submitting…" : "Submit travel request"}
+              </Button>
+            </div>
           </div>
         </Card>
 
@@ -302,67 +339,82 @@ export default function Travel() {
               message="Travel requests you submit will appear here."
             />
           ) : (
-            trips.map((req) => {
-              const t = req.travelRequest;
-              return (
-                <Card key={req.id} className="p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={`/requests/${req.id}`}
-                          className="font-semibold text-slate-900 hover:text-indigo-600"
+            <Card className="overflow-hidden">
+              <div className="border-b border-border px-4 py-3.5">
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+                  Your travel requests
+                </h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
+                      <th className="px-4 py-2.5 font-medium">Trip</th>
+                      <th className="px-4 py-2.5 font-medium">Dates</th>
+                      <th className="px-4 py-2.5 font-medium">Travelers</th>
+                      <th className="px-4 py-2.5 font-medium">Est. cost</th>
+                      <th className="px-4 py-2.5 font-medium">Amount</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {trips.map((req) => {
+                      const t = req.travelRequest;
+                      return (
+                        <tr
+                          key={req.id}
+                          className="transition-colors hover:bg-surface-sunken/60"
                         >
-                          {req.title}
-                        </Link>
-                        <StatusBadge status={req.status} />
-                      </div>
-                      {t && (
-                        <p className="mt-1 text-sm text-slate-600">
-                          {t.origin} → {t.destination} · {t.domestic ? "Domestic" : "International"}
-                        </p>
-                      )}
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold text-slate-900">
-                      {formatMoney(req.amount, req.currency)}
-                    </p>
-                  </div>
-                  {t && (
-                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm text-slate-600 sm:grid-cols-4">
-                      <div>
-                        <span className="block text-xs uppercase tracking-wide text-slate-400">
-                          Dates
-                        </span>
-                        {formatDate(t.departDate)} – {formatDate(t.returnDate)}
-                      </div>
-                      <div>
-                        <span className="block text-xs uppercase tracking-wide text-slate-400">
-                          Travelers
-                        </span>
-                        {t.travelers}
-                      </div>
-                      <div>
-                        <span className="block text-xs uppercase tracking-wide text-slate-400">
-                          Estimated cost
-                        </span>
-                        {t.estimatedCost !== null
-                          ? formatMoney(t.estimatedCost, t.currency)
-                          : "—"}
-                      </div>
-                      {t.reimbursements && t.reimbursements.length > 0 && (
-                        <div>
-                          <span className="block text-xs uppercase tracking-wide text-slate-400">
-                            Reimbursements
-                          </span>
-                          {t.reimbursements.length} ·{" "}
-                          {t.reimbursements.map((r) => r.status).join(", ")}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </Card>
-              );
-            })
+                          <td className="px-4 py-3.5">
+                            <Link
+                              to={`/requests/${req.id}`}
+                              className="font-medium text-accent hover:text-accent-strong"
+                            >
+                              {req.title}
+                            </Link>
+                            {t && (
+                              <p className="mt-0.5 text-xs text-ink-muted">
+                                {t.origin} → {t.destination} ·{" "}
+                                {t.domestic ? "Domestic" : "International"}
+                              </p>
+                            )}
+                            {t && t.reimbursements && t.reimbursements.length > 0 && (
+                              <p className="mt-0.5 text-xs text-ink-faint">
+                                {t.reimbursements.length} ·{" "}
+                                {t.reimbursements.map((r) => r.status).join(", ")}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-ink-muted">
+                            {t ? (
+                              <span>
+                                {formatDate(t.departDate)} – {formatDate(t.returnDate)}
+                              </span>
+                            ) : (
+                              <span>—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-ink-muted">
+                            {t ? t.travelers : "—"}
+                          </td>
+                          <td className="px-4 py-3.5 text-ink-muted">
+                            {t && t.estimatedCost !== null
+                              ? formatMoney(t.estimatedCost, t.currency)
+                              : "—"}
+                          </td>
+                          <td className="px-4 py-3.5 font-medium text-ink">
+                            {formatMoney(req.amount, req.currency)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <StatusBadge status={req.status} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
           )}
         </div>
       </div>

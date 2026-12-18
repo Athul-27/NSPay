@@ -27,6 +27,37 @@ interface Decision {
   action: "approve" | "reject";
 }
 
+function ApprovalsIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <circle cx="10" cy="10" r="7.25" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="m7 10.25 2.1 2.1L13.25 8" />
+    </svg>
+  );
+}
+
+function RequestIcon() {
+  return (
+    <svg
+      className="h-4.5 w-4.5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 3.5h7l3 3v10H5v-13Z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3.5v3h3" />
+      <path strokeLinecap="round" d="M7.5 10h5M7.5 13h3" />
+    </svg>
+  );
+}
+
 function currentStepOrder(req: PurchaseRequest): number {
   if (req.myStepOrder != null) return req.myStepOrder;
   const pending = req.approvalSteps.find((s) => s.status === "PENDING");
@@ -95,15 +126,30 @@ export default function Approvals() {
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Approvals</h1>
-        <p className="text-sm text-slate-500">Requests waiting for your decision</p>
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <ApprovalsIcon />
+        </div>
+        <div>
+          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">Approvals</h1>
+          <p className="text-sm text-ink-muted">Requests waiting for your decision</p>
+        </div>
       </div>
 
       {success && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-          {success}
+        <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+          <svg
+            className="mt-0.5 h-4 w-4 shrink-0"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+          >
+            <circle cx="10" cy="10" r="7.25" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="m7 10 2 2 4-4.5" />
+          </svg>
+          <span>{success}</span>
         </div>
       )}
 
@@ -117,27 +163,32 @@ export default function Approvals() {
           message="No requests are waiting for your approval."
         />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {requests.map((req) => {
             const myStep = currentStepOrder(req);
             return (
               <Card key={req.id} className="p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        to={`/requests/${req.id}`}
-                        className="text-base font-semibold text-slate-900 hover:text-indigo-600"
-                      >
-                        {req.title}
-                      </Link>
-                      <TypeBadge type={req.type} />
-                      <StatusBadge status={req.status} />
+                  <div className="flex min-w-0 gap-3.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+                      <RequestIcon />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/requests/${req.id}`}
+                          className="text-base font-semibold tracking-[-0.01em] text-ink transition-colors hover:text-accent"
+                        >
+                          {req.title}
+                        </Link>
+                        <TypeBadge type={req.type} />
+                        <StatusBadge status={req.status} />
+                      </div>
+                      <p className="mt-1 text-sm text-ink-muted">
+                        {req.createdBy.name} · {req.department} ·{" "}
+                        {formatMoney(req.amount, req.currency)} · {formatDate(req.createdAt)}
+                      </p>
                     </div>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {req.createdBy.name} · {req.department} ·{" "}
-                      {formatMoney(req.amount, req.currency)} · {formatDate(req.createdAt)}
-                    </p>
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <Button type="button" onClick={() => openDecision(req, "approve")}>
@@ -153,7 +204,7 @@ export default function Approvals() {
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-lg bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-700">
+                <div className="mt-4 rounded-control border border-accent/15 bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent-strong">
                   Your decision is step {myStep} of {req.approvalSteps.length}
                 </div>
 
@@ -163,16 +214,14 @@ export default function Approvals() {
                     return (
                       <div
                         key={step.id}
-                        className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                        className={`flex items-center gap-2 rounded-control border px-3 py-2 text-sm ${
                           active
-                            ? "border-indigo-400 bg-indigo-50 ring-1 ring-indigo-400"
-                            : "border-slate-200 bg-slate-50"
+                            ? "border-accent/40 bg-accent-soft ring-1 ring-accent/30"
+                            : "border-border bg-surface-sunken"
                         }`}
                       >
-                        <span className="font-medium text-slate-700">
-                          Step {step.stepOrder}
-                        </span>
-                        <span className="text-slate-600">{step.approver.name}</span>
+                        <span className="font-medium text-ink">Step {step.stepOrder}</span>
+                        <span className="text-ink-muted">{step.approver.name}</span>
                         <StatusBadge status={step.status} />
                       </div>
                     );
@@ -189,8 +238,8 @@ export default function Approvals() {
         onClose={() => setDecision(null)}
         title={decision?.action === "approve" ? "Approve request" : "Reject request"}
       >
-        <div className="space-y-3">
-          <p className="text-sm text-slate-600">
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-ink-muted">
             {decision?.action === "approve"
               ? `Approve "${decision?.request.title}"?`
               : `Reject "${decision?.request.title}"?`}
@@ -204,7 +253,7 @@ export default function Approvals() {
             />
           </Field>
           {actionError && <ErrorBanner message={actionError} />}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button
               type="button"
               variant="secondary"

@@ -18,6 +18,44 @@ interface FormState {
   projectId: string;
 }
 
+function SparklesIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M8 3.25 9.15 6.6 12.5 7.75 9.15 8.9 8 12.25 6.85 8.9 3.5 7.75 6.85 6.6 8 3.25Z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M14.25 11.75 14.85 13.4 16.5 14 14.85 14.6 14.25 16.25 13.65 14.6 12 14l1.65-.6.6-1.65Z"
+      />
+    </svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg
+      className="mt-0.5 h-4 w-4 shrink-0"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+    >
+      <circle cx="10" cy="10" r="7.25" />
+      <path strokeLinecap="round" d="M10 9v4M10 6.75h.01" />
+    </svg>
+  );
+}
+
 export default function NewRequest() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -106,16 +144,21 @@ export default function NewRequest() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">New Request</h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Describe it in plain language — AI fills in the form for you
-        </p>
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <SparklesIcon />
+        </div>
+        <div>
+          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">New Request</h1>
+          <p className="text-sm text-ink-muted">
+            Describe it in plain language — AI fills in the form for you
+          </p>
+        </div>
       </div>
 
-      <Card className="p-5">
-        <h2 className="text-sm font-semibold text-slate-900">AI Intake</h2>
-        <div className="mt-3 space-y-3">
+      <Card className="p-6">
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">AI Intake</h2>
+        <div className="mt-5 space-y-4">
           <Textarea
             rows={4}
             value={prompt}
@@ -127,79 +170,91 @@ export default function NewRequest() {
           </Button>
           {intakeError && <ErrorBanner message={intakeError} />}
           {result && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-control border border-border bg-surface-sunken p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-medium text-slate-700">
-                  Confidence: {confidencePct}%
+                <p className="text-sm font-medium text-ink">
+                  Confidence:{" "}
+                  <span className="font-semibold text-accent-strong">{confidencePct}%</span>
                 </p>
-                <p className="text-xs font-medium text-indigo-600">
+                <p className="text-xs font-medium text-accent-strong">
                   Form pre-filled — review and submit
                 </p>
               </div>
+              <div className="mt-2.5 h-1.5 overflow-hidden rounded-pill bg-border">
+                <div
+                  className="h-full rounded-pill bg-accent transition-all duration-300"
+                  style={{ width: `${confidencePct}%` }}
+                />
+              </div>
               {result.matched.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-3 flex flex-wrap gap-1.5">
                   {result.matched.map((m) => (
                     <span
                       key={m}
-                      className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600"
+                      className="rounded-pill bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent-strong"
                     >
                       {m}
                     </span>
                   ))}
                 </div>
               )}
-              <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <div>
-                  <dt className="text-xs uppercase text-slate-400">Type</dt>
-                  <dd className="mt-0.5 text-sm text-slate-900">{result.type}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-ink-faint">Type</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{result.type}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase text-slate-400">Amount</dt>
-                  <dd className="mt-0.5 text-sm text-slate-900">
+                  <dt className="text-xs uppercase tracking-wide text-ink-faint">Amount</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">
                     {result.amount !== null
                       ? `${result.amount} ${result.currency ?? ""}`.trim()
                       : "—"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase text-slate-400">Department</dt>
-                  <dd className="mt-0.5 text-sm text-slate-900">
+                  <dt className="text-xs uppercase tracking-wide text-ink-faint">
+                    Department
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">
                     {result.department || "—"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase text-slate-400">Quantity</dt>
-                  <dd className="mt-0.5 text-sm text-slate-900">
+                  <dt className="text-xs uppercase tracking-wide text-ink-faint">Quantity</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">
                     {result.quantity ?? "—"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase text-slate-400">Deadline</dt>
-                  <dd className="mt-0.5 text-sm text-slate-900">
+                  <dt className="text-xs uppercase tracking-wide text-ink-faint">Deadline</dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">
                     {result.deadline ?? "—"}
                   </dd>
                 </div>
               </dl>
               {result.type === "TRAVEL" && (
-                <p className="mt-3 text-sm text-slate-600">
-                  Travel requests need trip details — use the{" "}
-                  <Link
-                    to="/travel"
-                    className="font-medium text-indigo-600 hover:text-indigo-800"
-                  >
-                    Travel page
-                  </Link>
-                  .
-                </p>
+                <div className="mt-4 flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-3.5 py-2.5 text-sm text-info-strong">
+                  <InfoIcon />
+                  <span>
+                    Travel requests need trip details — use the{" "}
+                    <Link
+                      to="/travel"
+                      className="font-medium underline underline-offset-2 hover:text-info-strong/80"
+                    >
+                      Travel page
+                    </Link>
+                    .
+                  </span>
+                </div>
               )}
             </div>
           )}
         </div>
       </Card>
 
-      <Card className="p-5">
-        <h2 className="text-sm font-semibold text-slate-900">Details</h2>
-        <div className="mt-4 space-y-4">
+      <Card className="p-6">
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Details</h2>
+        <div className="mt-5 space-y-4">
           <Field label="Type">
             <Select
               value={form.type}
@@ -271,17 +326,25 @@ export default function NewRequest() {
           {submitError && <ErrorBanner message={submitError} />}
 
           {form.type === "TRAVEL" ? (
-            <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-700">
-              Travel requests need trip details — use the{" "}
-              <Link to="/travel" className="font-medium underline underline-offset-2">
-                Travel page
-              </Link>{" "}
-              to submit this request.
-            </p>
+            <div className="flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-3.5 py-2.5 text-sm text-info-strong">
+              <InfoIcon />
+              <span>
+                Travel requests need trip details — use the{" "}
+                <Link
+                  to="/travel"
+                  className="font-medium underline underline-offset-2 hover:text-info-strong/80"
+                >
+                  Travel page
+                </Link>{" "}
+                to submit this request.
+              </span>
+            </div>
           ) : (
-            <Button onClick={() => void submit()} disabled={submitting}>
-              {submitting ? "Submitting..." : "Submit for approval"}
-            </Button>
+            <div className="flex items-center justify-end border-t border-border pt-5">
+              <Button onClick={() => void submit()} disabled={submitting}>
+                {submitting ? "Submitting..." : "Submit for approval"}
+              </Button>
+            </div>
           )}
         </div>
       </Card>

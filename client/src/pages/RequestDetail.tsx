@@ -15,6 +15,7 @@ import {
   Button,
   Card,
   ErrorBanner,
+  Field,
   Modal,
   PageSpinner,
   StatusBadge,
@@ -24,6 +25,39 @@ import {
 } from "../components/ui";
 
 type Decision = "APPROVE" | "REJECT";
+
+function RequestIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5 3.5h7l3 3v10H5v-13Z"
+      />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3.5v3h3" />
+      <path strokeLinecap="round" d="M7.5 10h5M7.5 13h3" />
+    </svg>
+  );
+}
+
+function stepDotClass(status: string): string {
+  switch (status) {
+    case "APPROVED":
+      return "bg-success";
+    case "REJECTED":
+      return "bg-danger";
+    case "SKIPPED":
+      return "bg-ink-faint";
+    default:
+      return "bg-warning ring-4 ring-warning-soft";
+  }
+}
 
 export default function RequestDetail() {
   const { id } = useParams<{ id: string }>();
@@ -104,52 +138,70 @@ export default function RequestDetail() {
   const travel = request.travelRequest;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold text-slate-900">{request.title}</h1>
-          <StatusBadge status={request.status} />
-          <TypeBadge type={request.type} />
+    <div className="space-y-5">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <RequestIcon />
         </div>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Created by {request.createdBy.name} · {formatDate(request.createdAt)} ·{" "}
-          {request.department}
-        </p>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+              {request.title}
+            </h1>
+            <StatusBadge status={request.status} />
+            <TypeBadge type={request.type} />
+          </div>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            Created by {request.createdBy.name} · {formatDate(request.createdAt)} ·{" "}
+            {request.department}
+          </p>
+        </div>
       </div>
 
       {request.budgetWarning && <WarningBanner message={request.budgetWarning} />}
 
       {recorded && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-          Decision recorded
+        <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+          <svg
+            className="mt-0.5 h-4 w-4 shrink-0"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+          >
+            <circle cx="10" cy="10" r="7.25" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="m7 10 2 2 4-4.5" />
+          </svg>
+          <span>Decision recorded</span>
         </div>
       )}
 
-      <Card className="p-5">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <Card className="p-6">
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+          Request details
+        </h2>
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
           <div>
-            <dt className="text-xs uppercase text-slate-400">Amount</dt>
-            <dd className="mt-0.5 text-sm font-medium text-slate-900">
+            <dt className="text-xs text-ink-faint">Amount</dt>
+            <dd className="mt-1 text-sm font-medium text-ink">
               {formatMoney(request.amount, request.currency)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase text-slate-400">Currency</dt>
-            <dd className="mt-0.5 text-sm text-slate-900">{request.currency}</dd>
+            <dt className="text-xs text-ink-faint">Currency</dt>
+            <dd className="mt-1 text-sm text-ink">{request.currency}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase text-slate-400">Department</dt>
-            <dd className="mt-0.5 text-sm text-slate-900">{request.department}</dd>
+            <dt className="text-xs text-ink-faint">Department</dt>
+            <dd className="mt-1 text-sm text-ink">{request.department}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase text-slate-400">Project</dt>
-            <dd className="mt-0.5 text-sm text-slate-900">
-              {request.projectId ?? "—"}
-            </dd>
+            <dt className="text-xs text-ink-faint">Project</dt>
+            <dd className="mt-1 text-sm text-ink">{request.projectId ?? "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase text-slate-400">Request ID</dt>
-            <dd className="mt-0.5 break-all font-mono text-xs text-slate-600">
+            <dt className="text-xs text-ink-faint">Request ID</dt>
+            <dd className="mt-1 break-all font-mono text-xs text-ink-muted">
               {request.id}
             </dd>
           </div>
@@ -157,36 +209,38 @@ export default function RequestDetail() {
       </Card>
 
       {travel && (
-        <Card className="p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Trip details</h2>
+        <Card className="p-6">
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+            Trip details
+          </h2>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-slate-900">{travel.origin}</span>
-            <span className="text-slate-400">→</span>
-            <span className="text-sm font-medium text-slate-900">{travel.destination}</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+            <span className="text-sm font-medium text-ink">{travel.origin}</span>
+            <span className="text-ink-faint">→</span>
+            <span className="text-sm font-medium text-ink">{travel.destination}</span>
+            <span className="rounded-pill bg-surface-sunken px-2.5 py-1 text-xs font-medium text-ink-muted">
               {travel.domestic ? "Domestic" : "International"}
             </span>
           </div>
-          <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             <div>
-              <dt className="text-xs uppercase text-slate-400">Depart</dt>
-              <dd className="mt-0.5 text-sm text-slate-900">
+              <dt className="text-xs text-ink-faint">Depart</dt>
+              <dd className="mt-1 text-sm text-ink">
                 {formatDate(travel.departDate)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase text-slate-400">Return</dt>
-              <dd className="mt-0.5 text-sm text-slate-900">
+              <dt className="text-xs text-ink-faint">Return</dt>
+              <dd className="mt-1 text-sm text-ink">
                 {formatDate(travel.returnDate)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase text-slate-400">Travelers</dt>
-              <dd className="mt-0.5 text-sm text-slate-900">{travel.travelers}</dd>
+              <dt className="text-xs text-ink-faint">Travelers</dt>
+              <dd className="mt-1 text-sm text-ink">{travel.travelers}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase text-slate-400">Estimated cost</dt>
-              <dd className="mt-0.5 text-sm text-slate-900">
+              <dt className="text-xs text-ink-faint">Estimated cost</dt>
+              <dd className="mt-1 text-sm text-ink">
                 {travel.estimatedCost !== null
                   ? formatMoney(travel.estimatedCost, travel.currency)
                   : "—"}
@@ -194,23 +248,24 @@ export default function RequestDetail() {
             </div>
           </dl>
           {travel.reimbursements && travel.reimbursements.length > 0 && (
-            <div className="mt-4 border-t border-slate-100 pt-3">
-              <h3 className="text-xs font-medium uppercase text-slate-400">
+            <div className="mt-5 border-t border-border pt-4">
+              <h3 className="text-xs font-medium uppercase tracking-wide text-ink-faint">
                 Reimbursements
               </h3>
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-2.5 space-y-2">
                 {travel.reimbursements.map((reimb) => (
                   <li
                     key={reimb.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-sunken px-3.5 py-2.5"
                   >
-                    <span className="text-sm font-medium text-slate-900">
+                    <span className="text-sm font-medium text-ink">
                       {formatMoney(reimb.amount, reimb.currency)}
                     </span>
                     <span className="flex items-center gap-2">
                       <StatusBadge status={reimb.status} />
-                      <span className="text-xs text-slate-500">
-                        {reimb.receipts.length} receipt{reimb.receipts.length === 1 ? "" : "s"}
+                      <span className="text-xs text-ink-faint">
+                        {reimb.receipts.length} receipt
+                        {reimb.receipts.length === 1 ? "" : "s"}
                       </span>
                     </span>
                   </li>
@@ -221,36 +276,53 @@ export default function RequestDetail() {
         </Card>
       )}
 
-      <Card className="p-5">
-        <h2 className="text-sm font-semibold text-slate-900">Approval chain</h2>
+      <Card className="p-6">
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+          Approval chain
+        </h2>
         {request.approvalSteps.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No approval steps configured.</p>
+          <p className="mt-2 text-sm text-ink-muted">No approval steps configured.</p>
         ) : (
-          <ol className="mt-3 space-y-2">
-            {request.approvalSteps.map((step) => (
+          <ol className="mt-4">
+            {request.approvalSteps.map((step, i) => (
               <li
                 key={step.id}
-                className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2.5 ${
-                  step.status === "PENDING" ? "bg-indigo-50 ring-1 ring-indigo-200" : ""
+                className={`relative flex gap-3.5 ${
+                  i < request.approvalSteps.length - 1 ? "pb-5" : ""
                 }`}
               >
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Step {step.stepOrder}
-                </span>
-                <span className="text-sm font-medium text-slate-900">
-                  {step.approver.name}
-                </span>
-                <StatusBadge status={step.status} />
-                {step.comment && (
-                  <span className="w-full text-sm italic text-slate-500">
-                    {step.comment}
-                  </span>
+                {i < request.approvalSteps.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-[6px] top-5 w-px bg-border"
+                  />
                 )}
-                {step.decidedAt && (
-                  <span className="text-xs text-slate-400">
-                    {formatDateTime(step.decidedAt)}
-                  </span>
-                )}
+                <span
+                  className={`relative mt-1.5 h-3 w-3 shrink-0 rounded-full ${stepDotClass(
+                    step.status,
+                  )}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                      Step {step.stepOrder}
+                    </span>
+                    <span className="text-sm font-medium text-ink">
+                      {step.approver.name}
+                    </span>
+                    <StatusBadge status={step.status} />
+                    {step.decidedAt && (
+                      <span className="text-xs text-ink-faint">
+                        {formatDateTime(step.decidedAt)}
+                      </span>
+                    )}
+                  </div>
+                  {step.comment && (
+                    <p className="mt-1 text-sm italic text-ink-muted">
+                      {step.comment}
+                    </p>
+                  )}
+                </div>
               </li>
             ))}
           </ol>
@@ -258,7 +330,7 @@ export default function RequestDetail() {
       </Card>
 
       {myStep && (
-        <Card className="p-5">
+        <Card className="p-6">
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => openDecision("APPROVE")}>Approve</Button>
             <Button variant="danger" onClick={() => openDecision("REJECT")}>
@@ -269,7 +341,7 @@ export default function RequestDetail() {
       )}
 
       {isOwner && request.status === "PENDING" && !myStep && currentStep && (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-ink-muted">
           Awaiting approval from {currentStep.approver.name}
         </p>
       )}
@@ -279,15 +351,17 @@ export default function RequestDetail() {
         onClose={closeDecision}
         title={decision === "REJECT" ? "Reject request" : "Approve request"}
       >
-        <div className="space-y-3">
-          <Textarea
-            rows={3}
-            placeholder="Add a comment (optional)"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
+        <div className="space-y-4">
+          <Field label="Comment (optional)">
+            <Textarea
+              rows={3}
+              placeholder="Add a comment (optional)"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+          </Field>
           {actionError && <ErrorBanner message={actionError} />}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button variant="secondary" onClick={closeDecision} disabled={acting}>
               Cancel
             </Button>
@@ -296,7 +370,7 @@ export default function RequestDetail() {
               onClick={() => void submitDecision()}
               disabled={acting}
             >
-              {acting ? "Saving..." : "Confirm"}
+              {acting ? "Saving…" : "Confirm"}
             </Button>
           </div>
         </div>

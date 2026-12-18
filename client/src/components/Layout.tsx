@@ -23,6 +23,168 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/admin", label: "Admin", roles: ["ADMIN"] },
 ];
 
+function DashboardIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3.5 3.5h5.25v5.25H3.5V3.5Zm7.75 0h5.25v5.25h-5.25V3.5Zm-7.75 7.75h5.25v5.25H3.5v-5.25Zm7.75 0h5.25v5.25h-5.25v-5.25Z"
+      />
+    </svg>
+  );
+}
+
+function RequestsIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M11.5 2.75h-6a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V6.75l-4-4Z"
+      />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M11.5 2.75v4h4" />
+    </svg>
+  );
+}
+
+function NewRequestIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <circle cx="10" cy="10" r="7.25" />
+      <path strokeLinecap="round" d="M10 6.75v6.5M6.75 10h6.5" />
+    </svg>
+  );
+}
+
+function ApprovalsIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <circle cx="10" cy="10" r="7.25" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="m7 10.25 2.1 2.1L13.25 8" />
+    </svg>
+  );
+}
+
+function TravelIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M17.5 2.5 2.5 8.75l6 2.25m8.75-8.5-6.25 15-2.5-6.5m8.75-8.5-8.75 8.5"
+      />
+    </svg>
+  );
+}
+
+function ReimbursementIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5 3.5h10v13l-1.75-1.25L11.5 17l-1.75-1.25L8 17l-1.75-1.25L4.5 17v-13Z"
+      />
+      <path strokeLinecap="round" d="M7 7h6M7 10h6M7 13h3.5" />
+    </svg>
+  );
+}
+
+function BellIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M10 2.75a4.75 4.75 0 0 0-4.75 4.75v2.3L4 12.75h12l-1.25-2.95V7.5A4.75 4.75 0 0 0 10 2.75Z"
+      />
+      <path strokeLinecap="round" d="M8.25 15.5a1.75 1.75 0 0 0 3.5 0" />
+    </svg>
+  );
+}
+
+function AdminIcon() {
+  return (
+    <svg
+      className="h-4 w-4"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <path strokeLinecap="round" d="M3 6.25h8.5M15.5 6.25H17M3 13.75h1.5M8.5 13.75H17" />
+      <circle cx="13.5" cy="6.25" r="2" />
+      <circle cx="6.5" cy="13.75" r="2" />
+    </svg>
+  );
+}
+
+function NavIcon({ to }: { to: string }) {
+  switch (to) {
+    case "/":
+      return <DashboardIcon />;
+    case "/requests":
+      return <RequestsIcon />;
+    case "/requests/new":
+      return <NewRequestIcon />;
+    case "/approvals":
+      return <ApprovalsIcon />;
+    case "/travel":
+      return <TravelIcon />;
+    case "/reimbursements":
+      return <ReimbursementIcon />;
+    case "/notifications":
+      return <BellIcon />;
+    case "/admin":
+      return <AdminIcon />;
+    default:
+      return null;
+  }
+}
+
 function NavLinkItem({ item, onClick }: { item: NavItem; onClick?: () => void }) {
   return (
     <NavLink
@@ -30,13 +192,14 @@ function NavLinkItem({ item, onClick }: { item: NavItem; onClick?: () => void })
       end={item.to === "/"}
       onClick={onClick}
       className={({ isActive }) =>
-        `block rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+        `flex items-center gap-2.5 whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
           isActive
-            ? "bg-indigo-50 text-indigo-700"
-            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            ? "bg-accent-soft text-accent-strong"
+            : "text-ink-muted hover:bg-surface-sunken hover:text-ink"
         }`
       }
     >
+      <NavIcon to={item.to} />
       {item.label}
     </NavLink>
   );
@@ -90,30 +253,24 @@ function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+        className="relative rounded-sm p-2 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-label="Notifications"
       >
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"
-          />
-        </svg>
+        <BellIcon className="h-5 w-5" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-danger px-1 text-[10px] font-bold text-white">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
-            <span className="text-sm font-semibold text-slate-800">Notifications</span>
+        <div className="absolute right-0 z-40 mt-2 w-80 rounded-card border border-border bg-surface shadow-modal">
+          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+            <span className="text-sm font-semibold text-ink">Notifications</span>
             {unread > 0 && (
               <button
                 type="button"
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                className="rounded-sm px-1 py-0.5 text-xs font-medium text-accent transition-colors hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 onClick={async () => {
                   await api.markAllNotificationsRead().catch(() => undefined);
                   await refresh();
@@ -125,28 +282,30 @@ function NotificationBell() {
           </div>
           <div className="max-h-80 overflow-y-auto">
             {notifications.length === 0 && (
-              <p className="px-4 py-6 text-center text-sm text-slate-400">No notifications</p>
+              <p className="px-4 py-6 text-center text-sm text-ink-faint">No notifications</p>
             )}
             {notifications.map((n) => (
               <button
                 key={n.id}
                 type="button"
                 onClick={() => void openNotification(n)}
-                className={`block w-full border-b border-slate-50 px-4 py-2.5 text-left hover:bg-slate-50 ${
-                  n.read ? "" : "bg-indigo-50/40"
+                className={`block w-full border-b border-border px-4 py-2.5 text-left transition-colors ${
+                  n.read
+                    ? "hover:bg-surface-sunken"
+                    : "bg-accent-soft/40 hover:bg-accent-soft/60"
                 }`}
               >
-                <p className="text-sm font-medium text-slate-800">
-                  {!n.read && <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-indigo-500 align-middle" />}
+                <p className="text-sm font-medium text-ink">
+                  {!n.read && <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />}
                   {n.title}
                 </p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{n.message}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">{api.formatDateTime(n.createdAt)}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{n.message}</p>
+                <p className="mt-0.5 text-[11px] text-ink-faint">{api.formatDateTime(n.createdAt)}</p>
               </button>
             ))}
           </div>
           <div className="px-4 py-2 text-center">
-            <Link to="/notifications" className="text-xs font-medium text-indigo-600 hover:text-indigo-800">
+            <Link to="/notifications" className="text-xs font-medium text-accent transition-colors hover:text-accent-strong">
               View all
             </Link>
           </div>
@@ -162,22 +321,22 @@ export default function Layout() {
   const items = NAV_ITEMS.filter((i) => user && i.roles.includes(user.role));
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div className="min-h-screen bg-canvas">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-sm font-bold text-white shadow-control">
               P
             </div>
-            <span className="hidden text-sm font-semibold text-slate-900 sm:block">
+            <span className="hidden text-sm font-semibold tracking-[-0.01em] text-ink sm:block">
               ProcureFlow
             </span>
           </div>
           <div className="flex items-center gap-2">
             <NotificationBell />
             <div className="hidden text-right sm:block">
-              <p className="text-sm font-medium leading-tight text-slate-800">{user?.name}</p>
-              <p className="text-xs leading-tight text-slate-400">
+              <p className="text-sm font-medium leading-tight text-ink">{user?.name}</p>
+              <p className="text-xs leading-tight text-ink-faint">
                 {user?.role}
                 {user?.department ? ` · ${user.department}` : ""}
               </p>
@@ -188,7 +347,7 @@ export default function Layout() {
                 logout();
                 navigate("/login");
               }}
-              className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              className="rounded-control px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Log out
             </button>
@@ -202,7 +361,7 @@ export default function Layout() {
       </header>
       <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6 sm:px-6">
         <aside className="hidden w-52 shrink-0 md:block">
-          <nav className="sticky top-20 flex flex-col gap-1">
+          <nav className="sticky top-20 flex flex-col gap-1 rounded-card border border-border bg-surface p-2 shadow-card">
             {items.map((item) => (
               <NavLinkItem key={item.to} item={item} />
             ))}
