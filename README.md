@@ -29,6 +29,8 @@ AI-native procurement & travel workflow: describe a need in plain language, and 
 
 ```
 Hackathon/
+├── ProcureFlow.bat          # one-click launcher (double-click on Windows)
+├── launcher.ps1             # launcher GUI + headless -AutoRun/-AutoStop modes
 ├── PLAN.md                  # build plan & demo script
 ├── server/
 │   ├── prisma/              # schema + seed
@@ -47,6 +49,21 @@ Hackathon/
 ```
 
 ## Getting Started
+
+### One-Click Launch (Windows)
+
+Double-click **`ProcureFlow.bat`** in the repo root. A launcher window opens showing live status for PostgreSQL, the API (:4000), and the web UI (:5173):
+
+- **Run ProcureFlow** — starts whatever is down (idempotent), waits for the health check, then opens http://localhost:5173
+- **Open UI** — opens the web UI (enabled once it's running)
+- **Stop All** — stops the API and web servers (PostgreSQL service is left running)
+
+Headless equivalents:
+
+```powershell
+powershell -File launcher.ps1 -AutoRun [-NoBrowser]   # start everything, wait for health, exit 0/1
+powershell -File launcher.ps1 -AutoStop               # stop API + web
+```
 
 ### Prerequisites
 
