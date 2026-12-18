@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  approveReimbursement,
   createReimbursement,
   errorMessage,
   formatMoney,
@@ -8,6 +9,7 @@ import {
   listDuplicateReceipts,
   listReimbursements,
   listTravel,
+  rejectReimbursement,
 } from "../lib/api";
 import type { DuplicatePair, PurchaseRequest, Reimbursement } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
@@ -18,9 +20,11 @@ import {
   ErrorBanner,
   Field,
   Input,
+  Modal,
   PageSpinner,
   Select,
   StatusBadge,
+  Textarea,
   WarningBanner,
 } from "../components/ui";
 
@@ -57,6 +61,13 @@ export default function Reimbursements() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [decision, setDecision] = useState<{
+    reimbursement: Reimbursement;
+    action: "approve" | "reject";
+  } | null>(null);
+  const [comment, setComment] = useState("");
+  const [deciding, setDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const travelById = useRef<Map<string, PurchaseRequest>>(new Map());
 
   const load = useCallback(async () => {
@@ -176,6 +187,35 @@ export default function Reimbursements() {
       setSubmitError(errorMessage(e));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  const canDecide = !!user && (user.role === "APPROVER" || user.role === "ADMIN");
+
+  function openDecision(r: Reimbursement, action: "approve" | "reject") {
+    setDecision({ reimbursement: r, action });
+    setComment("");
+    setDecisionError(null);
+  }
+
+  async function confirmDecision() {
+    if (!decision) return;
+    setDeciding(true);
+    setDecisionError(null);
+    try {
+      const id = decision.reimbursement.id;
+      const text = comment.trim() || undefined;
+      if (decision.action === "approve") {
+        await approveReimbursement(id, text);
+      } else {
+        await rejectReimbursement(id, text);
+      }
+      setDecision(null);
+      await load();
+    } catch (e) {
+      setDecisionError(errorMessage(e));
+    } finally {
+      setDeciding(false);
     }
   }
 
@@ -361,6 +401,7 @@ export default function Reimbursements() {
                       <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3">Submitted</th>
                       <th className="px-4 py-3">Receipts</th>
+                      {canDecide && <th className="px-4 py-3">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -387,6 +428,31 @@ export default function Reimbursements() {
                           {formatDate(r.submittedAt)}
                         </td>
                         <td className="px-4 py-3 text-slate-600">{r.receipts.length}</td>
+                        {canDecide && (
+                          <td className="px-4 py-3">
+                            {r.status === "SUBMITTED" ? (
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  className="px-2.5 py-1 text-xs"
+                                  onClick={() => openDecision(r, "approve")}
+                                >
+                                  Approve
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  className="px-2.5 py-1 text-xs"
+                                  onClick={() => openDecision(r, "reject")}
+                                >
+                                  Reject
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -419,6 +485,54 @@ export default function Reimbursements() {
           )}
         </div>
       )}
+
+      <Modal
+        open={decision !== null}
+        onClose={() => setDecision(null)}
+        title={decision?.action === "approve" ? "Approve reimbursement" : "Reject reimbursement"}
+      >
+        {decision && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {decision.action === "approve" ? "Approve" : "Reject"} the reimbursement of{" "}
+              {formatMoney(decision.reimbursement.amount, decision.reimbursement.currency)} for "
+              {decision.reimbursement.travelRequest.request.title}" submitted by{" "}
+              {decision.reimbursement.requester.name}.
+            </p>
+            <Field label="Comment (optional)">
+              <Textarea
+                rows={3}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Add an optional comment"
+              />
+            </Field>
+            {decisionError && <ErrorBanner message={decisionError} />}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={deciding}
+                onClick={() => setDecision(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant={decision.action === "approve" ? "primary" : "danger"}
+                disabled={deciding}
+                onClick={() => void confirmDecision()}
+              >
+                {deciding
+                  ? "Saving…"
+                  : decision.action === "approve"
+                    ? "Approve"
+                    : "Reject"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

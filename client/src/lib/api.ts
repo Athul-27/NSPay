@@ -210,6 +210,47 @@ export function listDuplicateReceipts(): Promise<{ duplicates: DuplicatePair[] }
   return request<{ duplicates: DuplicatePair[] }>("/api/reimbursements/duplicates");
 }
 
+export function approveReimbursement(
+  id: string,
+  comment?: string
+): Promise<{ reimbursement: Reimbursement }> {
+  return request<{ reimbursement: Reimbursement }>(`/api/reimbursements/${id}/approve`, {
+    body: comment ? { comment } : {},
+  });
+}
+
+export function rejectReimbursement(
+  id: string,
+  comment?: string
+): Promise<{ reimbursement: Reimbursement }> {
+  return request<{ reimbursement: Reimbursement }>(`/api/reimbursements/${id}/reject`, {
+    body: comment ? { comment } : {},
+  });
+}
+
+export interface RollupMonth {
+  month: string;
+  usd: number;
+}
+
+export interface RollupProject {
+  projectId: string;
+  totalUsd: number;
+  count: number;
+  currentMonthUsd: number;
+  months: RollupMonth[];
+}
+
+export interface RollupResponse {
+  projects: RollupProject[];
+  totalUsd: number;
+  currentMonthUsd: number;
+}
+
+export function getRollup(): Promise<RollupResponse> {
+  return request<RollupResponse>("/api/dashboard/rollup");
+}
+
 export function listNotifications(
   limit = 50
 ): Promise<{ notifications: Notification[]; unreadCount: number }> {

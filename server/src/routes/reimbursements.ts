@@ -5,10 +5,10 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
-import { SUPPORTED_CURRENCIES, toUsd } from "../lib/rates.js";
+import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
 import { UPLOADS_DIR } from "../lib/paths.js";
 import { normalize } from "../lib/serialize.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireRole, type AuthUser } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
 import { notify } from "../services/notifications.js";
@@ -58,6 +58,10 @@ const createSchema = z.object({
       }
     }),
   }),
+});
+
+const decisionSchema = z.object({
+  body: z.object({ comment: z.string().max(1000).optional() }),
 });
 
 router.post("/", upload.array("files", 5), validate(createSchema), async (req, res, next) => {
@@ -189,5 +193,89 @@ router.get("/duplicates", async (req, res, next) => {
     next(e);
   }
 });
+
+async function decideReimbursement(
+  id: string,
+  decider: AuthUser,
+  decision: "APPROVED" | "REJECTED",
+  comment?: string
+) {
+  const reimbursement = await prisma.reimbursement.findUnique({
+    where: { id },
+    include: {
+      receipts: true,
+      requester: { select: { id: true, name: true } },
+      travelRequest: { include: { request: { select: { id: true, title: true, status: true } } } },
+    },
+  });
+  if (!reimbursement) throw new AppError(404, "Reimbursement not found");
+  if (reimbursement.status !== "SUBMITTED") {
+    throw new AppError(409, `Reimbursement is already ${reimbursement.status}`);
+  }
+
+  const updated = await prisma.reimbursement.update({
+    where: { id },
+    data: { status: decision },
+    include: {
+      receipts: true,
+      requester: { select: { id: true, name: true } },
+      travelRequest: { include: { request: { select: { id: true, title: true, status: true } } } },
+    },
+  });
+
+  const approved = decision === "APPROVED";
+  await notify(
+    reimbursement.requesterId,
+    approved ? "REIMBURSEMENT_APPROVED" : "REIMBURSEMENT_REJECTED",
+    approved ? "Reimbursement approved" : "Reimbursement rejected",
+    `${decider.name} ${approved ? "approved" : "rejected"} your reimbursement of ${Number(
+      reimbursement.amount
+    )} ${reimbursement.currency} for "${reimbursement.travelRequest.request.title}"${
+      comment ? `: ${comment}` : ""
+    }.`
+  );
+
+  return normalize(updated);
+}
+
+router.post(
+  "/:id/approve",
+  requireRole("APPROVER", "ADMIN"),
+  validate(decisionSchema),
+  async (req, res, next) => {
+    try {
+      const { body } = req.validated as { body: z.infer<typeof decisionSchema>["body"] };
+      const reimbursement = await decideReimbursement(
+        String(req.params.id),
+        req.user!,
+        "APPROVED",
+        body.comment
+      );
+      res.json({ reimbursement });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
+router.post(
+  "/:id/reject",
+  requireRole("APPROVER", "ADMIN"),
+  validate(decisionSchema),
+  async (req, res, next) => {
+    try {
+      const { body } = req.validated as { body: z.infer<typeof decisionSchema>["body"] };
+      const reimbursement = await decideReimbursement(
+        String(req.params.id),
+        req.user!,
+        "REJECTED",
+        body.comment
+      );
+      res.json({ reimbursement });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
 
 export default router;

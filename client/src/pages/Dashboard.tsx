@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { errorMessage, formatDate, formatMoney, listRequests } from "../lib/api";
+import {
+  errorMessage,
+  formatDate,
+  formatMoney,
+  getRollup,
+  listRequests,
+} from "../lib/api";
+import type { RollupResponse } from "../lib/api";
 import type { PurchaseRequest, RequestStatus } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -36,6 +43,9 @@ export default function Dashboard() {
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rollup, setRollup] = useState<RollupResponse | null>(null);
+  const [rollupLoading, setRollupLoading] = useState(true);
+  const [rollupError, setRollupError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +58,23 @@ export default function Dashboard() {
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getRollup()
+      .then((res) => {
+        if (active) setRollup(res);
+      })
+      .catch((e) => {
+        if (active) setRollupError(errorMessage(e));
+      })
+      .finally(() => {
+        if (active) setRollupLoading(false);
       });
     return () => {
       active = false;
@@ -151,6 +178,58 @@ export default function Dashboard() {
           </Card>
         </div>
       )}
+
+      <Card className="p-5">
+        <h2 className="text-sm font-semibold text-slate-900">
+          Monthly project cost
+        </h2>
+        {rollupLoading ? (
+          <div className="mt-3 flex items-center gap-2 text-sm text-slate-400">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+            Loading…
+          </div>
+        ) : rollupError ? (
+          <div className="mt-3">
+            <ErrorBanner message={rollupError} />
+          </div>
+        ) : rollup ? (
+          <>
+            <p className="mt-3 text-3xl font-bold text-slate-900">
+              {formatMoney(rollup.currentMonthUsd, "USD")}
+            </p>
+            <p className="text-xs uppercase text-slate-400">spent this month</p>
+            {rollup.projects.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-400">
+                No project-tagged requests yet
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {rollup.projects.map((p) => (
+                  <li
+                    key={p.projectId}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                  >
+                    <span className="text-sm font-medium text-slate-900">
+                      {p.projectId}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-4">
+                      <span className="text-sm font-medium text-slate-700">
+                        {formatMoney(p.currentMonthUsd, "USD")} this month
+                      </span>
+                      <span className="text-sm text-slate-700">
+                        {formatMoney(p.totalUsd, "USD")} total
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {p.count} {p.count === 1 ? "request" : "requests"}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : null}
+      </Card>
     </div>
   );
 }

@@ -11,22 +11,20 @@
 |---|---|---|
 | 0 · Environment & scaffolding | ✅ Done | Postgres 18 running, Prisma migrated + seeded, both apps run |
 | 1 · Auth & roles | ✅ Done | JWT + bcrypt + rate-limit; client login/register, route guards, role nav |
-| 2 · Core procurement engine | ✅ Done | Lifecycle, budget policy, approval chains, notifications; **28 Vitest tests green** |
+| 2 · Core procurement engine | ✅ Done | Lifecycle, budget policy, approval chains, notifications; unit tests green |
 | 3 · AI intake (mock) | ✅ Done | Rule-based parser behind `IntakeService`; client prefill UI with confidence + matched chips |
-| 4 · Travel & reimbursement | ✅ Done | Multi-currency travel, receipt upload (multer), duplicate warnings |
-| 5 · Notifications, filters, exports | 🟡 Partial | API + bell + filters + XLSX/PDF done; **USD monthly project-cost rollup on Dashboard still missing** |
+| 4 · Travel & reimbursement | ✅ Done | Multi-currency travel, receipt upload (multer), duplicate warnings, **reimbursement approve/reject endpoints + UI** |
+| 5 · Notifications, filters, exports | ✅ Done | API + bell + filters + XLSX/PDF + **USD monthly project-cost rollup** (`GET /api/dashboard/rollup` + Dashboard card) |
 | 6 · Admin & polish | ✅ Done | Templates / budget policies / user roles admin tabs; badges, empty states, responsive |
-| 7 · Verification & demo prep | ⏳ Pending | Manual UI testing in progress; README missing; demo rehearsal pending |
+| 7 · Verification & demo prep | 🟡 Partial | **README.md done**; 33 Vitest tests green; API smoke-tested end-to-end; demo rehearsal pending |
 
-Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, notifications, intake, Decimal→number serialization fix.
+Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, notifications, intake, travel → reimbursement → approver decision, rollup, Decimal→number serialization.
 
 ### Remaining work (priority order)
-1. **Dashboard monthly project-cost rollup** (Phase 5 gap — the hackathon's core promise): new `GET /api/dashboard/rollup` grouping approved requests by project/month in normalized USD + Dashboard widget.
-2. **README.md** with setup & run instructions (Phase 7).
-3. **Fix anything found in manual UI testing** (in progress).
-4. Reimbursement decision endpoint (approve/reject → PAID); today no route changes reimbursement status.
-5. Optional: `LlmIntakeService` (real LLM) — drop-in behind the existing `IntakeService` interface.
-6. Optional: clear oxlint `set-state-in-effect` warnings in Requests/RequestDetail.
+1. **Manual UI testing** (skipped so far) → fix anything found.
+2. Demo rehearsal against §8 script.
+3. Optional: `LlmIntakeService` (real LLM) — drop-in behind the existing `IntakeService` interface.
+4. Optional: clear oxlint `set-state-in-effect` warnings in Requests/RequestDetail.
 
 ---
 
