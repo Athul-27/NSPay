@@ -125,18 +125,18 @@ if ($AutoRun) {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-$colCanvas = [System.Drawing.Color]::FromArgb(246, 246, 251)
+$colCanvas = [System.Drawing.Color]::FromArgb(247, 248, 248)
 $colSurface = [System.Drawing.Color]::White
-$colSunken = [System.Drawing.Color]::FromArgb(251, 251, 254)
-$colInk = [System.Drawing.Color]::FromArgb(21, 22, 31)
-$colMuted = [System.Drawing.Color]::FromArgb(102, 106, 125)
-$colFaint = [System.Drawing.Color]::FromArgb(155, 158, 174)
-$colAccent = [System.Drawing.Color]::FromArgb(91, 95, 227)
-$colAccentHover = [System.Drawing.Color]::FromArgb(74, 77, 207)
+$colSunken = [System.Drawing.Color]::FromArgb(251, 252, 252)
+$colInk = [System.Drawing.Color]::FromArgb(22, 24, 26)
+$colMuted = [System.Drawing.Color]::FromArgb(100, 104, 109)
+$colFaint = [System.Drawing.Color]::FromArgb(154, 157, 163)
+$colAccent = [System.Drawing.Color]::FromArgb(15, 118, 110)
+$colAccentHover = [System.Drawing.Color]::FromArgb(17, 94, 89)
 $colSuccess = [System.Drawing.Color]::FromArgb(15, 157, 88)
 $colWarning = [System.Drawing.Color]::FromArgb(185, 121, 10)
 $colDanger = [System.Drawing.Color]::FromArgb(215, 55, 63)
-$colBorder = [System.Drawing.Color]::FromArgb(231, 232, 241)
+$colBorder = [System.Drawing.Color]::FromArgb(232, 234, 236)
 
 $script:last = @{ pg = "Unknown"; api = $false; web = $false }
 $script:ticks = 0
