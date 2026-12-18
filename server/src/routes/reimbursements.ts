@@ -7,6 +7,7 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES, toUsd } from "../lib/rates.js";
 import { UPLOADS_DIR } from "../lib/paths.js";
+import { normalize } from "../lib/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
@@ -125,7 +126,7 @@ router.post("/", upload.array("files", 5), validate(createSchema), async (req, r
       )
     );
 
-    res.status(201).json({ reimbursement, duplicateWarnings: warnings });
+    res.status(201).json({ reimbursement: normalize(reimbursement), duplicateWarnings: warnings });
   } catch (e) {
     next(e);
   }

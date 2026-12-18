@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
+import { normalize } from "../lib/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { createAndSubmitRequest } from "../services/lifecycle.js";
@@ -61,7 +62,7 @@ router.post("/", validate(travelSchema), async (req, res, next) => {
       },
       req.user!
     );
-    res.status(201).json({ request });
+    res.status(201).json({ request: normalize(request) });
   } catch (e) {
     next(e);
   }
@@ -87,7 +88,7 @@ router.get("/", async (req, res, next) => {
       },
       orderBy: { createdAt: "desc" },
     });
-    res.json({ requests });
+    res.json({ requests: normalize(requests) });
   } catch (e) {
     next(e);
   }

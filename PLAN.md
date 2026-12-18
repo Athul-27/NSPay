@@ -5,12 +5,37 @@
 
 ---
 
+## 0. Status (updated 2026-12-18)
+
+| Phase | Status | Notes |
+|---|---|---|
+| 0 · Environment & scaffolding | ✅ Done | Postgres 18 running, Prisma migrated + seeded, both apps run |
+| 1 · Auth & roles | ✅ Done | JWT + bcrypt + rate-limit; client login/register, route guards, role nav |
+| 2 · Core procurement engine | ✅ Done | Lifecycle, budget policy, approval chains, notifications; **28 Vitest tests green** |
+| 3 · AI intake (mock) | ✅ Done | Rule-based parser behind `IntakeService`; client prefill UI with confidence + matched chips |
+| 4 · Travel & reimbursement | ✅ Done | Multi-currency travel, receipt upload (multer), duplicate warnings |
+| 5 · Notifications, filters, exports | 🟡 Partial | API + bell + filters + XLSX/PDF done; **USD monthly project-cost rollup on Dashboard still missing** |
+| 6 · Admin & polish | ✅ Done | Templates / budget policies / user roles admin tabs; badges, empty states, responsive |
+| 7 · Verification & demo prep | ⏳ Pending | Manual UI testing in progress; README missing; demo rehearsal pending |
+
+Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, notifications, intake, Decimal→number serialization fix.
+
+### Remaining work (priority order)
+1. **Dashboard monthly project-cost rollup** (Phase 5 gap — the hackathon's core promise): new `GET /api/dashboard/rollup` grouping approved requests by project/month in normalized USD + Dashboard widget.
+2. **README.md** with setup & run instructions (Phase 7).
+3. **Fix anything found in manual UI testing** (in progress).
+4. Reimbursement decision endpoint (approve/reject → PAID); today no route changes reimbursement status.
+5. Optional: `LlmIntakeService` (real LLM) — drop-in behind the existing `IntakeService` interface.
+6. Optional: clear oxlint `set-state-in-effect` warnings in Requests/RequestDetail.
+
+---
+
 ## 1. Stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | React 18 + Vite + TypeScript | Fast dev server, typed |
-| Styling | Tailwind CSS + shadcn/ui | Fast, polished UI |
+| Frontend | React 19 + Vite 8 + TypeScript | Fast dev server, typed |
+| Styling | Tailwind CSS v4 (custom ui kit, no shadcn) | Fast, polished UI |
 | Backend | Node.js + Express + TypeScript | Clean REST API, layered services |
 | ORM | Prisma | Typed schema, migrations, seed |
 | Database | PostgreSQL 18 (local) | `postgresql://hackathon_app:admin@localhost:5432/hackathon` ✅ verified |

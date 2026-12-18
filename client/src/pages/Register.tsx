@@ -1,0 +1,100 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Button, Card, ErrorBanner, Field, Input } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import { errorMessage } from "../lib/api";
+
+export default function Register() {
+  const { register } = useAuth();
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [department, setDepartment] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+      <Card className="w-full max-w-md p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-lg font-bold text-white">
+            P
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">ProcureFlow</h1>
+            <p className="text-sm text-slate-500">AI-native procurement &amp; travel approvals</p>
+          </div>
+        </div>
+
+        <h2 className="mb-4 text-lg font-semibold text-slate-900">Create account</h2>
+
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPending(true);
+            setError(null);
+            try {
+              await register(name, email, password, department || undefined);
+              navigate("/");
+            } catch (err) {
+              setError(errorMessage(err));
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          {error && <ErrorBanner message={error} />}
+          <Field label="Full name">
+            <Input
+              type="text"
+              required
+              minLength={2}
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field label="Email">
+            <Input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
+          <Field label="Password" hint="At least 8 characters">
+            <Input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          <Field label="Department">
+            <Input
+              type="text"
+              autoComplete="organization-title"
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+            />
+          </Field>
+          <Button type="submit" className="w-full" disabled={pending}>
+            {pending ? "Creating account..." : "Create account"}
+          </Button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-slate-500">
+          Already have an account?{" "}
+          <Link to="/login" className="font-medium text-indigo-600 hover:text-indigo-700">
+            Log in
+          </Link>
+        </p>
+      </Card>
+    </div>
+  );
+}

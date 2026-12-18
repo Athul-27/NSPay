@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  approveRequest,
+  errorMessage,
+  formatMoney,
+  formatDate,
+  pendingApprovals,
+  rejectRequest,
+} from "../lib/api";
+import type { PurchaseRequest } from "../lib/types";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  Modal,
+  PageSpinner,
+  StatusBadge,
+  Textarea,
+  TypeBadge,
+} from "../components/ui";
+
+interface Decision {
+  request: PurchaseRequest;
+  action: "approve" | "reject";
+}
+
+function currentStepOrder(req: PurchaseRequest): number {
+  if (req.myStepOrder != null) return req.myStepOrder;
+  const pending = req.approvalSteps.find((s) => s.status === "PENDING");
+  return pending ? pending.stepOrder : 1;
+}
+
+export default function Approvals() {
+  const [requests, setRequests] = useState<PurchaseRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await pendingApprovals();
+      setRequests(res.requests);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!success) return;
+    const t = window.setTimeout(() => setSuccess(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [success]);
+
+  function openDecision(request: PurchaseRequest, action: "approve" | "reject") {
+    setDecision({ request, action });
+    setComment("");
+    setActionError(null);
+  }
+
+  async function confirmDecision() {
+    if (!decision) return;
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      const text = comment.trim() || undefined;
+      if (decision.action === "approve") {
+        await approveRequest(decision.request.id, text);
+        setSuccess(`Approved "${decision.request.title}"`);
+      } else {
+        await rejectRequest(decision.request.id, text);
+        setSuccess(`Rejected "${decision.request.title}"`);
+      }
+      setDecision(null);
+      await load();
+    } catch (e) {
+      setActionError(errorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900">Approvals</h1>
+        <p className="text-sm text-slate-500">Requests waiting for your decision</p>
+      </div>
+
+      {success && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+          {success}
+        </div>
+      )}
+
+      {error && <ErrorBanner message={error} />}
+
+      {loading ? (
+        <PageSpinner />
+      ) : requests.length === 0 ? (
+        <EmptyState
+          title="You're all caught up"
+          message="No requests are waiting for your approval."
+        />
+      ) : (
+        <div className="space-y-4">
+          {requests.map((req) => {
+            const myStep = currentStepOrder(req);
+            return (
+              <Card key={req.id} className="p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/requests/${req.id}`}
+                        className="text-base font-semibold text-slate-900 hover:text-indigo-600"
+                      >
+                        {req.title}
+                      </Link>
+                      <TypeBadge type={req.type} />
+                      <StatusBadge status={req.status} />
+                    </div>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {req.createdBy.name} · {req.department} ·{" "}
+                      {formatMoney(req.amount, req.currency)} · {formatDate(req.createdAt)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Button type="button" onClick={() => openDecision(req, "approve")}>
+                      Approve
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      onClick={() => openDecision(req, "reject")}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-lg bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-700">
+                  Your decision is step {myStep} of {req.approvalSteps.length}
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {req.approvalSteps.map((step) => {
+                    const active = step.status === "PENDING" && step.stepOrder === myStep;
+                    return (
+                      <div
+                        key={step.id}
+                        className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                          active
+                            ? "border-indigo-400 bg-indigo-50 ring-1 ring-indigo-400"
+                            : "border-slate-200 bg-slate-50"
+                        }`}
+                      >
+                        <span className="font-medium text-slate-700">
+                          Step {step.stepOrder}
+                        </span>
+                        <span className="text-slate-600">{step.approver.name}</span>
+                        <StatusBadge status={step.status} />
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal
+        open={decision !== null}
+        onClose={() => setDecision(null)}
+        title={decision?.action === "approve" ? "Approve request" : "Reject request"}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            {decision?.action === "approve"
+              ? `Approve "${decision?.request.title}"?`
+              : `Reject "${decision?.request.title}"?`}
+          </p>
+          <Field label="Comment (optional)">
+            <Textarea
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Add a note for the requester…"
+            />
+          </Field>
+          {actionError && <ErrorBanner message={actionError} />}
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => setDecision(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={decision?.action === "approve" ? "primary" : "danger"}
+              disabled={submitting}
+              onClick={() => void confirmDecision()}
+            >
+              {submitting
+                ? "Working…"
+                : decision?.action === "approve"
+                  ? "Confirm approval"
+                  : "Confirm rejection"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

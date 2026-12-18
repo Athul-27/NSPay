@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
+import { normalize } from "../lib/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { createAndSubmitRequest, decideRequest } from "../services/lifecycle.js";
@@ -77,7 +78,7 @@ router.get("/", validate(listQuerySchema), async (req, res, next) => {
       },
       orderBy: { createdAt: "desc" },
     });
-    res.json({ requests });
+    res.json({ requests: normalize(requests) });
   } catch (e) {
     next(e);
   }
@@ -90,7 +91,7 @@ router.post("/", validate(createSchema), async (req, res, next) => {
       throw new AppError(400, "Use POST /api/travel for travel requests");
     }
     const request = await createAndSubmitRequest(body, req.user!);
-    res.status(201).json({ request });
+    res.status(201).json({ request: normalize(request) });
   } catch (e) {
     next(e);
   }
@@ -115,7 +116,7 @@ router.get("/:id", async (req, res, next) => {
     if (!isOwner && !isStepApprover && req.user!.role === "REQUESTER") {
       throw new AppError(403, "Access denied");
     }
-    res.json({ request });
+    res.json({ request: normalize(request) });
   } catch (e) {
     next(e);
   }

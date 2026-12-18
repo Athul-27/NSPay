@@ -24,6 +24,10 @@ server/uploads/*
 Thumbs.db
 .idea/
 .vscode/
+.codegraph/
+
+# Vite local env
+*.local
 
 # Test coverage
 coverage/

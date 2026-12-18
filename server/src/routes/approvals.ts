@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { normalize } from "../lib/serialize.js";
 
 const router = Router();
 router.use(requireAuth, requireRole("APPROVER", "ADMIN"));
@@ -24,12 +25,14 @@ router.get("/pending", async (req, res, next) => {
       orderBy: { updatedAt: "desc" },
     });
     res.json({
-      requests: requests.map((r) => {
-        const myStep = r.approvalSteps.find(
-          (s) => s.approverId === req.user!.id && s.status === "PENDING"
-        );
-        return { ...r, myStepOrder: myStep?.stepOrder ?? null };
-      }),
+      requests: normalize(
+        requests.map((r) => {
+          const myStep = r.approvalSteps.find(
+            (s) => s.approverId === req.user!.id && s.status === "PENDING"
+          );
+          return { ...r, myStepOrder: myStep?.stepOrder ?? null };
+        })
+      ),
     });
   } catch (e) {
     next(e);
