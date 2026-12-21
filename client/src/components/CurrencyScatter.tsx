@@ -15,7 +15,7 @@ function mulberry32(seed: number): () => number {
 
 const SCATTER = (() => {
   const rand = mulberry32(20261221);
-  return Array.from({ length: 72 }, (_, i) => ({
+  return Array.from({ length: 144 }, (_, i) => ({
     sym: SYMBOLS[i % SYMBOLS.length],
     left: rand() * 100,
     top: rand() * 100,
