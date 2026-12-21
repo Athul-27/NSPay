@@ -24,7 +24,7 @@ monthly project spend in USD. 🚀
 [![Tailwind v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
 
-[![Tests](https://img.shields.io/badge/unit_tests-41_passing-22c55e?style=flat-square)](#-running-tests)
+[![Tests](https://img.shields.io/badge/unit_tests-82_passing-22c55e?style=flat-square)](#-running-tests)
 [![Status](https://img.shields.io/badge/status-demo_ready-b91c1c?style=flat-square)](#-the-60-second-demo)
 [![AI](https://img.shields.io/badge/AI_intake-LLM_swappable-a855f7?style=flat-square)](#-notes--future-proofing)
 [![Currencies](https://img.shields.io/badge/currencies-9_to_USD-f59e0b?style=flat-square)](#-features)
@@ -53,11 +53,13 @@ travel requests to the Travel page.
 |---|---|---|
 | 🧠 | **AI Intake** | Plain language → structured request: type, department, amount, currency, quantity, deadline — with confidence % and matched-token chips. Rule-based today, **LLM-swappable** by design. |
 | 💬 | **Chat Assistant** | Conversational request creation with confirm-before-submit safety. |
-| 🛡️ | **Budget & Policy Gates** | Department monthly limits (USD-normalized): **hard block (422)** over limit, **warning banner** over 80%. |
-| 🔀 | **Approval Chains** | Template-driven, multi-step, per request type. Admins rewire them at runtime — zero code changes. |
-| ✈️ | **Travel & Reimbursement** | Domestic/international trips, receipt upload (JPEG/PNG/WEBP/PDF), **duplicate detection** (same vendor + amount ± 48h). |
-| 💱 | **Multi-Currency** | 9 currencies normalized to USD for every budget check and rollup. |
+| 🛡️ | **Budget & Policy Gates** | Department **and per-project** monthly limits (USD-normalized): **hard block (422)** over limit, **warning banner** over 80%. Admins manage project budgets at runtime. |
+| 🔀 | **Approval Chains** | Template-driven, multi-step, per request type — **routed by amount** (low-value vs high-value templates via min/max USD bands). Admins rewire them at runtime — zero code changes. |
+| ✈️ | **Travel & Reimbursement** | Domestic/international trips with **passport & visa capture**, receipt upload (JPEG/PNG/WEBP/PDF) with spend categories, **duplicate detection** (same vendor + amount ± 48h). |
+| 💱 | **Multi-Currency** | 9 currencies normalized to USD for every budget check and rollup — **rates are DB-backed and admin-editable**, with static fallbacks. |
 | 📊 | **Monthly Rollups** | Spend by project, department & month — filterable live dashboard with hand-rolled SVG charts. |
+| 📈 | **Spend Report** | Company-paid vs employee-paid vs pending totals, 6-month split chart, and travel **estimated-vs-actual variance**. |
+| ✏️ | **Edit, Cancel & Duplicate Guards** | Owners can edit or cancel their requests; creating a near-identical request (or receipt) surfaces a **dismissible duplicate warning**. |
 | 📤 | **Excel + PDF Export** | One click, honors every active filter. Branded landscape PDF. |
 | 🔔 | **Notifications** | Every approval step, rejection, payment and reimbursement fires an in-app notification. |
 | 🎨 | **Ramp-caliber UI** | Dark mode, animations, accessible modals, currency-scatter login screen. |
@@ -75,6 +77,7 @@ travel requests to the Travel page.
                                                │  lifecycle · intake  │
                                                │  policy · rollup     │
                                                │  duplicate · export  │
+                                                │  report · status     │
                                                ├──────────────────────┤
                                                │  Prisma 6 ORM        │
                                                └──────────┬───────────┘
@@ -96,7 +99,7 @@ travel requests to the Travel page.
 | 🗄️ Data | **PostgreSQL 18** · **Prisma 6** |
 | 🔐 Auth | JWT (12h) · bcryptjs · role guards (REQUESTER / APPROVER / ADMIN) |
 | 📤 Reports | ExcelJS · PDFKit |
-| 🧪 Tests | Vitest — **41 unit tests** |
+| 🧪 Tests | Vitest — **82 unit tests** |
 
 ---
 
@@ -143,7 +146,7 @@ cd server
 npm install
 cp .env.example .env        # set DATABASE_URL, JWT_SECRET, PORT
 npx prisma migrate deploy
-npm run db:seed             # 👥 demo users · 📜 approval templates · 💰 budget policies · 📦 60+ demo requests
+npm run db:seed             # 👥 demo users · 📜 approval templates · 💰 budget policies · 📁 project budgets · 💱 FX rates · 📦 60+ demo requests
 npm run dev                 # tsx watch → http://localhost:4000
 ```
 
@@ -199,9 +202,17 @@ The dev server proxies `/api` and `/uploads` to port `4000`.
 3. ✅ Log in as `approver@demo.com` → **Approvals** → approve step 1 →
    `approver2@demo.com` approves step 2 → status **APPROVED**, notifications fire.
 4. 👑 `admin@demo.com` → marks the request **PAID** from its detail page.
-5. ✈️ **Travel** page → book a trip → **Reimbursements** → upload receipts →
-   watch the **duplicate warning** fire for a repeated vendor+amount.
-6. 📊 **Dashboard** → filter by department/project/month → **Export XLSX / PDF**.
+5. ✏️ Back as `requester@demo.com` → **edit** or **cancel** a pending request —
+   and try creating a near-copy of an existing one to see the **duplicate
+   warning** banner.
+6. ✈️ **Travel** page → book an international trip (**passport + visa** fields)
+   → **Reimbursements** → upload categorized receipts → watch the
+   **duplicate warning** fire for a repeated vendor+amount.
+7. 📊 **Dashboard** → filter by department/project/month → check the
+   **Spend Report** card (company vs employee paid, travel variance) →
+   **Export XLSX / PDF**.
+8. 👑 Admin → **Projects & Rates** tab → tune a project budget or FX rate →
+   over-budget requests now get **hard-blocked** instantly.
 
 ---
 
@@ -210,20 +221,25 @@ The dev server proxies `/api` and `/uploads` to port `4000`.
 | Method | Endpoint | Notes |
 |---|---|---|
 | 🔐 POST | `/api/auth/register` · `/login` · `/me` | JWT + bcrypt, rate-limited |
-| 📦 GET/POST | `/api/requests` | list (type/status/department/currency/date/q filters) + create · drafts |
-| 📦 GET | `/api/requests/:id` | detail + full approval chain |
+| 📦 GET/POST | `/api/requests` | list (type/status/department/currency/date/q filters) + create · drafts · **duplicate-purchase warnings** on create |
+| 📦 GET | `/api/requests/:id` | detail + full approval chain + attached receipts |
+| ✏️ PATCH | `/api/requests/:id` | edit an editable request (owner only) |
+| 🚫 POST | `/api/requests/:id/cancel` | cancel own request → **CANCELLED** |
+| 🧾 POST | `/api/requests/:id/receipts` | attach up to 5 categorized receipt files (multipart) |
 | ✅ POST | `/api/requests/:id/approve` · `/reject` | current-step approver only, advances chain |
 | 🔄 PATCH | `/api/requests/:id/status` | submit draft · mark paid (admin) |
 | 🧠 POST | `/api/intake` | AI: NL description → structured draft + confidence |
 | 📥 GET | `/api/approvals/pending` | approver queue (role-gated) |
-| ✈️ POST/GET | `/api/travel` | travel requests + list |
-| 🧾 POST/GET | `/api/reimbursements` | multipart claim w/ up to 5 receipt files |
+| ✈️ POST/GET | `/api/travel` | travel requests + list · international **passport/visa** |
+| 🧾 POST/GET | `/api/reimbursements` | multipart claim w/ up to 5 categorized receipt files |
 | 👯 GET | `/api/reimbursements/duplicates` | duplicate-receipt report |
 | ✅ POST | `/api/reimbursements/:id/approve` · `/reject` | approver/admin decision |
 | 🔔 GET | `/api/notifications` · POST `/:id/read` · `/read-all` | in-app feed |
+| 📁 GET | `/api/projects` | active project budgets (for the request form) |
 | 📊 GET | `/api/dashboard/rollup` | monthly USD rollup (department/project/status/date filters) |
+| 📈 GET | `/api/dashboard/report` | company-paid vs employee-paid vs pending · 6-month split · travel variance |
 | 📤 GET | `/api/export/requests.xlsx` · `/requests.pdf` | filtered exports |
-| 👑 * | `/api/admin/users` · `/templates` · `/policies` | roles, approval chains, budget limits |
+| 👑 * | `/api/admin/users` · `/templates` · `/policies` · `/projects` · `/rates` | roles, amount-banded chains, budget limits, project budgets, FX rates |
 
 ---
 
@@ -237,13 +253,13 @@ Hackathon/
 ├── server/
 │   ├── prisma/                # schema + seed + seed-demo
 │   ├── src/
-│   │   ├── routes/            # auth · requests · approvals · intake · travel
+│   │   ├── routes/            # auth · requests · approvals · intake · travel · projects
 │   │   │                      # reimbursements · notifications · export · admin · dashboard
 │   │   ├── services/          # lifecycle · intake · policy · approval · rollup
-│   │   │                      # duplicate · export · notifications · status
+│   │   │                      # duplicate · export · notifications · status · report
 │   │   ├── middleware/        # JWT auth · zod validation · error handler
-│   │   └── lib/               # prisma · rates · serialize · errors · paths
-│   ├── tests/                 # 🧪 Vitest (41)
+│   │   └── lib/               # prisma · rates · uploads · serialize · errors · paths
+│   ├── tests/                 # 🧪 Vitest (82)
 │   └── uploads/               # 🧾 receipt files (served at /uploads)
 └── client/
     └── src/
@@ -260,7 +276,7 @@ Hackathon/
 ## 🧪 Running Tests
 
 ```bash
-cd server && npx vitest run        # ✅ 41 passing
+cd server && npx vitest run        # ✅ 82 passing
 cd client && npm run build         # production build (tsc + vite)
 ```
 
@@ -274,8 +290,9 @@ cd client && npm run build         # production build (tsc + vite)
 > routes, chat assistant and confirmation flow stay **exactly the same**.
 
 > [!NOTE]
-> **Multi-currency** — a fixed USD-based rates table (`server/src/lib/rates.ts`)
-> normalizes every amount for budget checks and rollups.
+> **Multi-currency** — rates live in the database (`Rate` table, admin-editable
+> via `/api/admin/rates`) with static fallbacks in `server/src/lib/rates.ts`;
+> every amount is USD-normalized for budget checks and rollups.
 
 > [!NOTE]
 > **Uploads** — receipts are stored on local disk under `server/uploads`
