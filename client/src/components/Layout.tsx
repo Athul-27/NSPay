@@ -192,7 +192,7 @@ function NavLinkItem({ item, onClick }: { item: NavItem; onClick?: () => void })
       end={item.to === "/"}
       onClick={onClick}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+        `flex items-center gap-3 whitespace-nowrap rounded-control px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
           isActive
             ? "bg-accent-soft text-accent-strong"
             : "text-ink-muted hover:bg-surface-sunken hover:text-ink"
@@ -253,7 +253,7 @@ function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative rounded-sm p-2 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="relative rounded-sm p-2.5 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-label="Notifications"
       >
         <BellIcon className="h-5 w-5" />
@@ -264,8 +264,8 @@ function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 rounded-card border border-border bg-surface shadow-modal">
-          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+        <div className="absolute right-0 z-40 mt-2 w-96 rounded-card border border-border bg-surface shadow-modal">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <span className="text-sm font-semibold text-ink">Notifications</span>
             {unread > 0 && (
               <button
@@ -282,14 +282,14 @@ function NotificationBell() {
           </div>
           <div className="max-h-80 overflow-y-auto">
             {notifications.length === 0 && (
-              <p className="px-4 py-6 text-center text-sm text-ink-faint">No notifications</p>
+              <p className="px-5 py-8 text-center text-sm text-ink-faint">No notifications</p>
             )}
             {notifications.map((n) => (
               <button
                 key={n.id}
                 type="button"
                 onClick={() => void openNotification(n)}
-                className={`block w-full border-b border-border px-4 py-2.5 text-left transition-colors ${
+                className={`block w-full border-b border-border px-5 py-3.5 text-left transition-colors ${
                   n.read
                     ? "hover:bg-surface-sunken"
                     : "bg-accent-soft/40 hover:bg-accent-soft/60"
@@ -304,7 +304,7 @@ function NotificationBell() {
               </button>
             ))}
           </div>
-          <div className="px-4 py-2 text-center">
+          <div className="px-5 py-3 text-center">
             <Link to="/notifications" className="text-xs font-medium text-accent transition-colors hover:text-accent-strong">
               View all
             </Link>
@@ -323,12 +323,12 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-sm font-bold text-white shadow-control">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-[15px] font-bold text-white shadow-control">
               P
             </div>
-            <span className="hidden text-sm font-semibold tracking-[-0.01em] text-ink sm:block">
+            <span className="hidden text-[15px] font-semibold tracking-[-0.01em] text-ink sm:block">
               ProcureFlow
             </span>
           </div>
@@ -347,7 +347,7 @@ export default function Layout() {
                 logout();
                 navigate("/login");
               }}
-              className="rounded-control px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="rounded-control px-3.5 py-2 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Log out
             </button>
@@ -359,9 +359,9 @@ export default function Layout() {
           ))}
         </nav>
       </header>
-      <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6 sm:px-6">
-        <aside className="hidden w-52 shrink-0 md:block">
-          <nav className="sticky top-20 flex flex-col gap-1 rounded-card border border-border bg-surface p-2 shadow-card">
+      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-6 lg:px-8">
+        <aside className="hidden w-56 shrink-0 md:block">
+          <nav className="sticky top-24 flex flex-col gap-1.5 rounded-card border border-border bg-surface p-2.5 shadow-card">
             {items.map((item) => (
               <NavLinkItem key={item.to} item={item} />
             ))}

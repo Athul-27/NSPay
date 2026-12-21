@@ -26,14 +26,14 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
   return (
     <button
-      className={`inline-flex items-center justify-center gap-1.5 rounded-control px-3.5 py-2 text-sm font-medium tracking-[-0.01em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed ${buttonStyles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-medium tracking-[-0.01em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed ${buttonStyles[variant]} ${className}`}
       {...props}
     />
   );
 }
 
 const fieldClass =
-  "block w-full rounded-control border border-border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint shadow-control transition-shadow duration-150 focus:border-accent focus:outline-none focus:shadow-focus disabled:bg-surface-sunken disabled:text-ink-faint";
+  "block w-full rounded-control border border-border bg-surface px-4 py-3 text-sm text-ink placeholder:text-ink-faint shadow-control transition-shadow duration-150 focus:border-accent focus:outline-none focus:shadow-focus disabled:bg-surface-sunken disabled:text-ink-faint";
 
 export function Input({
   className = "",
@@ -67,7 +67,7 @@ export function Select({
         {children}
       </select>
       <svg
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
+        className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
         viewBox="0 0 20 20"
         fill="none"
         stroke="currentColor"
@@ -101,7 +101,7 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-ink-muted">
+      <span className="mb-2 block text-[13px] font-medium text-ink-muted">
         {label}
       </span>
       {children}
@@ -160,7 +160,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-surface-sunken px-6 py-14 text-center">
+    <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-surface-sunken px-6 py-16 text-center">
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-ink-faint">
         <svg
           className="h-4.5 w-4.5"
@@ -258,11 +258,11 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-card border border-border bg-surface p-6 shadow-modal"
+        className="w-full max-w-lg rounded-card border border-border bg-surface p-7 shadow-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold tracking-[-0.01em] text-ink">
+        <div className="mb-5 flex items-center justify-between">
+          <h3 className="text-lg font-semibold tracking-[-0.01em] text-ink">
             {title}
           </h3>
           <button
@@ -289,7 +289,7 @@ export function Modal({
 
 export function ErrorBanner({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-control border border-danger/15 bg-danger-soft px-3.5 py-2.5 text-sm text-danger-strong">
+    <div className="flex items-start gap-2.5 rounded-control border border-danger/15 bg-danger-soft px-4 py-3 text-sm text-danger-strong">
       <svg
         className="mt-0.5 h-4 w-4 shrink-0"
         viewBox="0 0 20 20"
@@ -307,7 +307,7 @@ export function ErrorBanner({ message }: { message: string }) {
 
 export function WarningBanner({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-control border border-warning/20 bg-warning-soft px-3.5 py-2.5 text-sm text-warning-strong">
+    <div className="flex items-start gap-2.5 rounded-control border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning-strong">
       <svg
         className="mt-0.5 h-4 w-4 shrink-0"
         viewBox="0 0 20 20"
