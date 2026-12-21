@@ -3,15 +3,32 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
+import { receiptUpload } from "../lib/uploads.js";
 import { normalize } from "../lib/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { createAndSubmitRequest, createDraftRequest, decideRequest, transitionRequestStatus } from "../services/lifecycle.js";
+import { isDuplicate } from "../services/duplicate.js";
+import {
+  cancelRequest,
+  createAndSubmitRequest,
+  createDraftRequest,
+  decideRequest,
+  transitionRequestStatus,
+  updateRequest,
+} from "../services/lifecycle.js";
 
 const router = Router();
 router.use(requireAuth);
 
 const currencyEnum = z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]);
+
+const receiptEntrySchema = z.object({
+  vendor: z.string().min(1).max(140),
+  amount: z.number().positive(),
+  currency: currencyEnum,
+  date: z.string().min(4),
+  category: z.enum(["FLIGHT", "HOTEL", "FOOD", "LOCAL_TRANSPORT", "OTHER"]).default("OTHER"),
+});
 
 const createSchema = z.object({
   body: z.object({
@@ -28,6 +45,18 @@ const createSchema = z.object({
   }),
 });
 
+const updateSchema = z.object({
+  body: z.object({
+    title: z.string().min(3).max(140).optional(),
+    description: z.string().min(3).max(4000).optional(),
+    amount: z.number().positive().max(100_000_000).optional(),
+    currency: currencyEnum.optional(),
+    quantity: z.number().int().positive().max(1_000_000).nullish(),
+    deadline: z.coerce.date().nullish(),
+    projectId: z.string().max(60).nullish(),
+  }),
+});
+
 const statusSchema = z.object({
   status: z.enum(["DRAFT", "SUBMITTED", "PAID"]),
 });
@@ -35,7 +64,7 @@ const statusSchema = z.object({
 const listQuerySchema = z.object({
   query: z.object({
     type: z.enum(["MATERIAL", "SERVICE", "TRAVEL", "MISC"]).optional(),
-    status: z.enum(["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID"]).optional(),
+    status: z.enum(["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID", "CANCELLED"]).optional(),
     department: z.string().optional(),
     currency: z.string().optional(),
     from: z.string().optional(),
@@ -79,7 +108,10 @@ router.get("/", validate(listQuerySchema), async (req, res, next) => {
         createdBy: { select: { id: true, name: true, email: true } },
         approvalSteps: {
           orderBy: { stepOrder: "asc" },
-          include: { approver: { select: { id: true, name: true } } },
+          include: {
+            approver: { select: { id: true, name: true } },
+            template: { select: { id: true, name: true } },
+          },
         },
         travelRequest: true,
       },
@@ -97,11 +129,13 @@ router.post("/", validate(createSchema), async (req, res, next) => {
     if (body.type === "TRAVEL") {
       throw new AppError(400, "Use POST /api/travel for travel requests");
     }
-    const request =
-      body.status === "DRAFT"
-        ? await createDraftRequest(body, req.user!)
-        : await createAndSubmitRequest(body, req.user!);
-    res.status(201).json({ request: normalize(request) });
+    if (body.status === "DRAFT") {
+      const request = await createDraftRequest(body, req.user!);
+      res.status(201).json({ request: normalize(request), duplicateWarnings: [] });
+      return;
+    }
+    const { request, duplicateWarnings } = await createAndSubmitRequest(body, req.user!);
+    res.status(201).json({ request: normalize(request), duplicateWarnings });
   } catch (e) {
     next(e);
   }
@@ -115,9 +149,13 @@ router.get("/:id", async (req, res, next) => {
         createdBy: { select: { id: true, name: true, email: true, department: true } },
         approvalSteps: {
           orderBy: { stepOrder: "asc" },
-          include: { approver: { select: { id: true, name: true } } },
+          include: {
+            approver: { select: { id: true, name: true } },
+            template: { select: { id: true, name: true } },
+          },
         },
         travelRequest: { include: { reimbursements: { include: { receipts: true } } } },
+        receipts: true,
       },
     });
     if (!request) throw new AppError(404, "Request not found");
@@ -127,6 +165,113 @@ router.get("/:id", async (req, res, next) => {
       throw new AppError(403, "Access denied");
     }
     res.json({ request: normalize(request) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.patch("/:id", validate(updateSchema), async (req, res, next) => {
+  try {
+    const { body } = req.validated as { body: z.infer<typeof updateSchema>["body"] };
+    const request = await updateRequest(String(req.params.id), req.user!, body);
+    res.json({ request: normalize(request) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/:id/cancel", async (req, res, next) => {
+  try {
+    const request = await cancelRequest(String(req.params.id), req.user!);
+    res.json({ request: normalize(request) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/:id/receipts", receiptUpload.array("files", 5), async (req, res, next) => {
+  try {
+    const request = await prisma.purchaseRequest.findUnique({
+      where: { id: String(req.params.id) },
+    });
+    if (!request) throw new AppError(404, "Request not found");
+    if (request.createdById !== req.user!.id) {
+      throw new AppError(403, "You can only attach receipts to your own requests");
+    }
+    if (request.status === "DRAFT") {
+      throw new AppError(409, "Receipts cannot be attached to a draft request");
+    }
+
+    const raw = req.body?.receipts;
+    if (typeof raw !== "string") {
+      throw new AppError(422, "receipts must be a JSON array");
+    }
+    let parsedInput: unknown;
+    try {
+      parsedInput = JSON.parse(raw);
+    } catch {
+      throw new AppError(422, "receipts must be a JSON array");
+    }
+    if (!Array.isArray(parsedInput)) {
+      throw new AppError(422, "receipts must be a JSON array");
+    }
+    const parsed = z.array(receiptEntrySchema).safeParse(parsedInput);
+    if (!parsed.success) {
+      throw new AppError(422, "Validation failed", parsed.error.issues);
+    }
+    const entries = parsed.data;
+
+    const files = (req.files as Express.Multer.File[]) ?? [];
+    if (files.length !== entries.length) {
+      throw new AppError(422, `Expected ${entries.length} receipt file(s), got ${files.length}`);
+    }
+
+    const existingReceipts = await prisma.receipt.findMany();
+    const duplicateWarnings: Array<{
+      vendor: string;
+      amount: number;
+      date: Date;
+      scope: "reimbursement" | "request";
+      scopeId: string;
+    }> = [];
+    for (const entry of entries) {
+      for (const existing of existingReceipts) {
+        if (
+          isDuplicate(entry, {
+            vendor: existing.vendor,
+            amount: Number(existing.amount),
+            date: existing.date,
+          })
+        ) {
+          duplicateWarnings.push({
+            vendor: entry.vendor,
+            amount: entry.amount,
+            date: new Date(entry.date),
+            scope: existing.reimbursementId !== null ? "reimbursement" : "request",
+            scopeId: existing.reimbursementId ?? existing.requestId ?? "",
+          });
+          break;
+        }
+      }
+    }
+
+    const receipts = await prisma.$transaction(
+      entries.map((entry, i) =>
+        prisma.receipt.create({
+          data: {
+            filePath: files[i].filename,
+            vendor: entry.vendor,
+            amount: entry.amount,
+            currency: entry.currency,
+            date: new Date(entry.date),
+            category: entry.category,
+            requestId: request.id,
+          },
+        })
+      )
+    );
+
+    res.status(201).json({ receipts: normalize(receipts), duplicateWarnings });
   } catch (e) {
     next(e);
   }

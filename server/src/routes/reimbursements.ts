@@ -1,12 +1,9 @@
 import { Router } from "express";
-import multer from "multer";
-import path from "node:path";
-import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
-import { UPLOADS_DIR } from "../lib/paths.js";
+import { receiptUpload } from "../lib/uploads.js";
 import { normalize } from "../lib/serialize.js";
 import { requireAuth, requireRole, type AuthUser } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -16,32 +13,12 @@ import { notify } from "../services/notifications.js";
 const router = Router();
 router.use(requireAuth);
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase().slice(0, 10);
-    cb(null, `${crypto.randomUUID()}${ext}`);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
-  fileFilter: (_req, file, cb) => {
-    const ok = /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(file.mimetype);
-    if (!ok) {
-      cb(new AppError(400, "Only JPEG, PNG, WEBP images and PDF files are allowed"));
-      return;
-    }
-    cb(null, true);
-  },
-});
-
 const receiptEntrySchema = z.object({
   vendor: z.string().min(1).max(140),
   amount: z.number().positive(),
   currency: z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]),
   date: z.string().min(4),
+  category: z.enum(["FLIGHT", "HOTEL", "FOOD", "LOCAL_TRANSPORT", "OTHER"]).default("OTHER"),
 });
 
 const createSchema = z.object({
@@ -64,7 +41,7 @@ const decisionSchema = z.object({
   body: z.object({ comment: z.string().max(1000).optional() }),
 });
 
-router.post("/", upload.array("files", 5), validate(createSchema), async (req, res, next) => {
+router.post("/", receiptUpload.array("files", 5), validate(createSchema), async (req, res, next) => {
   try {
     const { body } = req.validated as {
       body: { travelRequestId: string; amount: number; currency: string; receipts: z.infer<typeof receiptEntrySchema>[] };
@@ -109,15 +86,16 @@ router.post("/", upload.array("files", 5), validate(createSchema), async (req, r
         requesterId: req.user!.id,
         amount: body.amount,
         currency: body.currency,
-        receipts: {
-          create: files.map((f, i) => ({
-            filePath: f.filename,
-            vendor: body.receipts[i].vendor,
-            amount: body.receipts[i].amount,
-            currency: body.receipts[i].currency,
-            date: new Date(body.receipts[i].date),
-          })),
-        },
+          receipts: {
+            create: files.map((f, i) => ({
+              filePath: f.filename,
+              vendor: body.receipts[i].vendor,
+              amount: body.receipts[i].amount,
+              currency: body.receipts[i].currency,
+              date: new Date(body.receipts[i].date),
+              category: body.receipts[i].category,
+            })),
+          },
       },
       include: { receipts: true },
     });
@@ -166,12 +144,19 @@ router.get("/", async (req, res, next) => {
 router.get("/duplicates", async (req, res, next) => {
   try {
     const receipts = await prisma.receipt.findMany({
-      include: { reimbursement: { select: { id: true, requesterId: true } } },
+      include: {
+        reimbursement: { select: { id: true, requesterId: true } },
+        request: { select: { id: true, createdById: true } },
+      },
       orderBy: { date: "asc" },
     });
     const scoped =
       req.user!.role === "REQUESTER"
-        ? receipts.filter((r) => r.reimbursement.requesterId === req.user!.id)
+        ? receipts.filter(
+            (r) =>
+              r.reimbursement?.requesterId === req.user!.id ||
+              r.request?.createdById === req.user!.id
+          )
         : receipts;
 
     const pairs: Array<{ a: unknown; b: unknown }> = [];
@@ -179,7 +164,7 @@ router.get("/duplicates", async (req, res, next) => {
       for (let j = i + 1; j < scoped.length; j++) {
         const a = scoped[i];
         const b = scoped[j];
-        if (a.reimbursement.id === b.reimbursement.id) continue;
+        if (a.reimbursementId !== null && a.reimbursementId === b.reimbursementId) continue;
         if (isDuplicate(
           { vendor: a.vendor, amount: Number(a.amount), date: a.date },
           { vendor: b.vendor, amount: Number(b.amount), date: b.date }

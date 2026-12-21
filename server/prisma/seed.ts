@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { RATES_TO_USD } from "../src/lib/rates.js";
 
 const prisma = new PrismaClient();
 
@@ -38,6 +39,16 @@ async function main() {
 
   const [requester, , priya, arjun] = users;
 
+  await Promise.all(
+    Object.entries(RATES_TO_USD).map(([currency, rateToUsd]) =>
+      prisma.rate.upsert({
+        where: { currency },
+        update: {},
+        create: { currency, rateToUsd },
+      })
+    )
+  );
+
   const templateCount = await prisma.approvalTemplate.count();
   if (templateCount === 0) {
     await prisma.approvalTemplate.create({
@@ -68,6 +79,39 @@ async function main() {
     });
   }
 
+  const highValue = await prisma.approvalTemplate.findFirst({
+    where: { name: "Material — High Value" },
+  });
+  if (!highValue) {
+    await prisma.approvalTemplate.create({
+      data: {
+        name: "Material — High Value",
+        requestType: "MATERIAL",
+        minAmountUsd: 25000,
+        steps: {
+          create: [
+            { approverId: priya.id, stepOrder: 1 },
+            { approverId: arjun.id, stepOrder: 2 },
+          ],
+        },
+      },
+    });
+  }
+
+  const lowValue = await prisma.approvalTemplate.findFirst({
+    where: { name: "Material — Low Value" },
+  });
+  if (!lowValue) {
+    await prisma.approvalTemplate.create({
+      data: {
+        name: "Material — Low Value",
+        requestType: "MATERIAL",
+        maxAmountUsd: 1000,
+        steps: { create: [{ approverId: priya.id, stepOrder: 1 }] },
+      },
+    });
+  }
+
   const policyCount = await prisma.budgetPolicy.count();
   if (policyCount === 0) {
     await prisma.budgetPolicy.createMany({
@@ -81,6 +125,25 @@ async function main() {
       ],
     });
   }
+
+  const PROJECT_BUDGETS = [
+    { projectId: "PRJ-PLATFORM", name: "Platform Reliability", monthlyLimitUsd: 4000 },
+    { projectId: "PRJ-WEB", name: "Web Storefront", monthlyLimitUsd: 20000 },
+    { projectId: "PRJ-MOBILE", name: "Mobile Apps", monthlyLimitUsd: 15000 },
+    { projectId: "PRJ-INFRA", name: "Infrastructure", monthlyLimitUsd: 25000 },
+    { projectId: "PRJ-GROWTH", name: "Growth Experiments", monthlyLimitUsd: 10000 },
+    { projectId: "PRJ-OPS", name: "Operations Tooling", monthlyLimitUsd: 12000 },
+  ];
+
+  await Promise.all(
+    PROJECT_BUDGETS.map((p) =>
+      prisma.projectBudget.upsert({
+        where: { projectId: p.projectId },
+        update: {},
+        create: p,
+      })
+    )
+  );
 
   const requestCount = await prisma.purchaseRequest.count();
   if (requestCount === 0) {

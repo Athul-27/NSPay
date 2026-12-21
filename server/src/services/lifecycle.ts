@@ -1,11 +1,17 @@
 import type { Prisma, RequestType } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
-import { toUsd } from "../lib/rates.js";
-import { evaluateBudget, type BudgetVerdict } from "./policy.js";
-import { currentStep } from "./approval.js";
+import { fetchRates, toUsdAsync, toUsdWithRates } from "../lib/rates.js";
+import { combineWarnings, evaluateBudget, type BudgetVerdict } from "./policy.js";
+import { currentStep, pickTemplate } from "./approval.js";
+import { findDuplicateRequests } from "./duplicate.js";
+import {
+  canCancelRequest,
+  canEditRequest,
+  validateStatusTransition,
+  type StatusTransition,
+} from "./status.js";
 import { notify } from "./notifications.js";
-import { validateStatusTransition, type StatusTransition } from "./status.js";
 import type { AuthUser } from "../middleware/auth.js";
 
 export interface TravelInput {
@@ -17,6 +23,8 @@ export interface TravelInput {
   travelers: number;
   estimatedCost?: number;
   currency?: string;
+  passportNumber?: string | null;
+  visaRequired?: boolean;
 }
 
 export interface CreateRequestInput {
@@ -32,13 +40,27 @@ export interface CreateRequestInput {
   travel?: TravelInput | null;
 }
 
+export interface UpdateRequestInput {
+  title?: string;
+  description?: string;
+  amount?: number;
+  currency?: string;
+  quantity?: number | null;
+  deadline?: Date | null;
+  projectId?: string | null;
+}
+
 const REQUEST_INCLUDE = {
   createdBy: { select: { id: true, name: true, email: true, department: true } },
   approvalSteps: {
     orderBy: { stepOrder: "asc" as const },
-    include: { approver: { select: { id: true, name: true } } },
+    include: {
+      approver: { select: { id: true, name: true } },
+      template: { select: { id: true, name: true } },
+    },
   },
   travelRequest: { include: { reimbursements: { include: { receipts: true } } } },
+  receipts: true,
 };
 
 function monthStart(): Date {
@@ -59,13 +81,25 @@ function matchPolicy(
   );
 }
 
+function withNumericBounds<
+  T extends { minAmountUsd: Prisma.Decimal | null; maxAmountUsd: Prisma.Decimal | null }
+>(templates: T[]) {
+  return templates.map((t) => ({
+    ...t,
+    minAmountUsd: t.minAmountUsd === null ? null : Number(t.minAmountUsd),
+    maxAmountUsd: t.maxAmountUsd === null ? null : Number(t.maxAmountUsd),
+  }));
+}
+
 async function checkBudget(
   department: string,
   type: RequestType,
   amount: number,
-  currency: string
+  currency: string,
+  projectId: string | null = null
 ): Promise<BudgetVerdict> {
   const start = monthStart();
+  const rates = await fetchRates();
   const [policies, monthRequests] = await Promise.all([
     prisma.budgetPolicy.findMany({ where: { isActive: true, department } }),
     prisma.purchaseRequest.findMany({
@@ -79,29 +113,107 @@ async function checkBudget(
 
   const policy = matchPolicy(policies, type);
   const limitUsd = policy ? Number(policy.monthlyLimitUsd) : null;
-  const additionUsd = toUsd(amount, currency);
+  const additionUsd = toUsdWithRates(amount, currency, rates);
   const spendUsd = monthRequests.reduce(
-    (sum, r) => sum + toUsd(Number(r.amount), r.currency),
+    (sum, r) => sum + toUsdWithRates(Number(r.amount), r.currency, rates),
     0
   );
-  const verdict = evaluateBudget(spendUsd, additionUsd, limitUsd);
-  if (!verdict.allowed) {
+  const deptVerdict = evaluateBudget(spendUsd, additionUsd, limitUsd);
+  if (!deptVerdict.allowed) {
     throw new AppError(422, "Budget limit exceeded for this department this month", {
-      monthlySpendUsd: verdict.monthlySpendUsd,
-      additionUsd: verdict.additionUsd,
-      limitUsd: verdict.limitUsd,
+      monthlySpendUsd: deptVerdict.monthlySpendUsd,
+      additionUsd: deptVerdict.additionUsd,
+      limitUsd: deptVerdict.limitUsd,
     });
   }
-  return verdict;
+
+  let warning = deptVerdict.warning;
+  if (projectId !== null) {
+    const [projectBudget, projectRequests] = await Promise.all([
+      prisma.projectBudget.findUnique({ where: { projectId } }),
+      prisma.purchaseRequest.findMany({
+        where: {
+          projectId,
+          status: { in: ["PENDING", "APPROVED", "PAID"] },
+          createdAt: { gte: start },
+        },
+      }),
+    ]);
+    if (projectBudget !== null && projectBudget.isActive) {
+      const projectLimitUsd = Number(projectBudget.monthlyLimitUsd);
+      const projectSpendUsd = projectRequests.reduce(
+        (sum, r) => sum + toUsdWithRates(Number(r.amount), r.currency, rates),
+        0
+      );
+      const projected = projectSpendUsd + additionUsd;
+      if (projected > projectLimitUsd) {
+        throw new AppError(422, `Project budget exceeded for ${projectId} this month`, {
+          monthlySpendUsd: projectSpendUsd,
+          additionUsd,
+          limitUsd: projectLimitUsd,
+        });
+      }
+      if (projected > projectLimitUsd * 0.8) {
+        const pct = Math.round((projected / projectLimitUsd) * 100);
+        warning = combineWarnings(
+          warning,
+          `This request puts project ${projectId} at ${pct}% of its monthly budget limit.`
+        );
+      }
+    }
+  }
+
+  return { ...deptVerdict, warning };
 }
 
-export async function createAndSubmitRequest(input: CreateRequestInput, user: AuthUser) {
-  const verdict = await checkBudget(input.department, input.type, input.amount, input.currency);
+export async function createAndSubmitRequest(
+  input: CreateRequestInput,
+  user: AuthUser
+): Promise<{ request: Prisma.PurchaseRequestGetPayload<{ include: typeof REQUEST_INCLUDE }>; duplicateWarnings: Array<{ id: string; title: string; amount: number; currency: string; createdAt: Date; createdByName: string }> }> {
+  const verdict = await checkBudget(
+    input.department,
+    input.type,
+    input.amount,
+    input.currency,
+    input.projectId ?? null
+  );
 
-  const template = await prisma.approvalTemplate.findFirst({
+  const rates = await fetchRates();
+  const amountUsd = toUsdWithRates(input.amount, input.currency, rates);
+
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const recentRequests = await prisma.purchaseRequest.findMany({
+    where: {
+      createdById: user.id,
+      status: { not: "DRAFT" },
+      createdAt: { gte: weekAgo },
+    },
+  });
+  const duplicateWarnings = findDuplicateRequests(
+    { createdById: user.id, amountUsd, title: input.title },
+    recentRequests.map((r) => ({
+      id: r.id,
+      title: r.title,
+      amount: Number(r.amount),
+      currency: r.currency,
+      createdAt: r.createdAt,
+      createdById: r.createdById,
+      amountUsd: toUsdWithRates(Number(r.amount), r.currency, rates),
+    }))
+  ).map((r) => ({
+    id: r.id,
+    title: r.title,
+    amount: r.amount,
+    currency: r.currency,
+    createdAt: r.createdAt,
+    createdByName: user.name,
+  }));
+
+  const templates = await prisma.approvalTemplate.findMany({
     where: { isActive: true, requestType: input.type },
     include: { steps: { orderBy: { stepOrder: "asc" } } },
   });
+  const template = pickTemplate(withNumericBounds(templates), amountUsd);
 
   const request = await prisma.purchaseRequest.create({
     data: {
@@ -129,6 +241,8 @@ export async function createAndSubmitRequest(input: CreateRequestInput, user: Au
                 travelers: input.travel.travelers,
                 estimatedCost: input.travel.estimatedCost ?? null,
                 currency: input.travel.currency ?? input.currency,
+                passportNumber: input.travel.passportNumber ?? null,
+                visaRequired: input.travel.visaRequired ?? false,
               },
             },
           }
@@ -145,11 +259,7 @@ export async function createAndSubmitRequest(input: CreateRequestInput, user: Au
           }
         : {}),
     },
-    include: {
-      approvalSteps: { orderBy: { stepOrder: "asc" }, include: { approver: true } },
-      travelRequest: true,
-      createdBy: true,
-    },
+    include: REQUEST_INCLUDE,
   });
 
   if (template && template.steps.length > 0) {
@@ -169,7 +279,7 @@ export async function createAndSubmitRequest(input: CreateRequestInput, user: Au
     );
   }
 
-  return request;
+  return { request, duplicateWarnings };
 }
 
 export async function createDraftRequest(input: CreateRequestInput, user: AuthUser) {
@@ -189,6 +299,85 @@ export async function createDraftRequest(input: CreateRequestInput, user: AuthUs
     },
     include: REQUEST_INCLUDE,
   });
+}
+
+export async function updateRequest(
+  requestId: string,
+  user: AuthUser,
+  patch: UpdateRequestInput
+) {
+  const request = await prisma.purchaseRequest.findUnique({
+    where: { id: requestId },
+    include: { approvalSteps: { orderBy: { stepOrder: "asc" } } },
+  });
+  if (!request) throw new AppError(404, "Request not found");
+  if (request.createdById !== user.id && user.role !== "ADMIN") {
+    throw new AppError(403, "You can only edit your own requests");
+  }
+  if (!canEditRequest(request.status, request.approvalSteps.map((s) => s.status))) {
+    throw new AppError(409, "Cannot edit request after approval decisions");
+  }
+
+  const data: Prisma.PurchaseRequestUpdateInput = {};
+  if (patch.title !== undefined) data.title = patch.title;
+  if (patch.description !== undefined) data.description = patch.description;
+  if (patch.amount !== undefined) data.amount = patch.amount;
+  if (patch.currency !== undefined) data.currency = patch.currency;
+  if (patch.quantity !== undefined) data.quantity = patch.quantity;
+  if (patch.deadline !== undefined) data.deadline = patch.deadline;
+  if (patch.projectId !== undefined) data.projectId = patch.projectId;
+
+  const amountOrCurrencyChanged = patch.amount !== undefined || patch.currency !== undefined;
+  const projectChanged = patch.projectId !== undefined;
+  if (amountOrCurrencyChanged || projectChanged) {
+    const verdict = await checkBudget(
+      request.department,
+      request.type,
+      patch.amount !== undefined ? patch.amount : Number(request.amount),
+      patch.currency !== undefined ? patch.currency : request.currency,
+      patch.projectId !== undefined ? patch.projectId : request.projectId
+    );
+    data.budgetWarning = verdict.warning;
+  }
+
+  return prisma.purchaseRequest.update({
+    where: { id: requestId },
+    data,
+    include: REQUEST_INCLUDE,
+  });
+}
+
+export async function cancelRequest(requestId: string, user: AuthUser) {
+  const request = await prisma.purchaseRequest.findUnique({
+    where: { id: requestId },
+  });
+  if (!request) throw new AppError(404, "Request not found");
+  if (request.createdById !== user.id && user.role !== "ADMIN") {
+    throw new AppError(403, "You can only cancel your own requests");
+  }
+  if (!canCancelRequest(request.status)) {
+    throw new AppError(409, `Cannot cancel a ${request.status} request`);
+  }
+
+  await prisma.approvalStep.updateMany({
+    where: { requestId, status: "PENDING" },
+    data: { status: "SKIPPED" },
+  });
+
+  const updated = await prisma.purchaseRequest.update({
+    where: { id: requestId },
+    data: { status: "CANCELLED" },
+    include: REQUEST_INCLUDE,
+  });
+
+  await notify(
+    request.createdById,
+    "CANCELLED",
+    "Request cancelled",
+    `"${request.title}" was cancelled by ${user.name}.`
+  );
+
+  return updated;
 }
 
 export async function transitionRequestStatus(
@@ -222,13 +411,16 @@ export async function transitionRequestStatus(
     request.department,
     request.type,
     Number(request.amount),
-    request.currency
+    request.currency,
+    request.projectId
   );
 
-  const template = await prisma.approvalTemplate.findFirst({
+  const templates = await prisma.approvalTemplate.findMany({
     where: { isActive: true, requestType: request.type },
     include: { steps: { orderBy: { stepOrder: "asc" } } },
   });
+  const amountUsd = await toUsdAsync(Number(request.amount), request.currency);
+  const template = pickTemplate(withNumericBounds(templates), amountUsd);
 
   const stepsTemplate =
     request.approvalSteps.length === 0 && template !== null && template.steps.length > 0
@@ -339,14 +531,14 @@ export async function decideRequest(
     return { requestId, status: "APPROVED" as const };
   }
 
-  const next = currentStep(remaining);
-  if (next) {
+  const nextStep = currentStep(remaining);
+  if (nextStep) {
     await notify(
-      next.approverId,
+      nextStep.approverId,
       "APPROVAL_REQUIRED",
       "Approval needed",
-      `${user.name} approved a step of "${request.title}" — your approval is step ${next.stepOrder}.`
+      `${user.name} approved a step of "${request.title}" — your approval is step ${nextStep.stepOrder}.`
     );
   }
-  return { requestId, status: "PENDING" as const, nextStepOrder: next?.stepOrder ?? null };
+  return { requestId, status: "PENDING" as const, nextStepOrder: nextStep?.stepOrder ?? null };
 }

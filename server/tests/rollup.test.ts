@@ -175,4 +175,46 @@ describe("buildRollup", () => {
     );
     expect(result.projects.map((p) => p.projectId)).toEqual(["high", "mid", "low"]);
   });
+
+  it("skips CANCELLED rows", () => {
+    const result = buildRollup(
+      [
+        {
+          projectId: "p1",
+          amount: 100,
+          currency: "USD",
+          status: "PENDING",
+          createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        },
+        {
+          projectId: "p1",
+          amount: 500,
+          currency: "USD",
+          status: "CANCELLED",
+          createdAt: new Date("2026-12-02T00:00:00.000Z"),
+        },
+      ],
+      now
+    );
+    expect(result.projects).toHaveLength(1);
+    expect(result.projects[0].count).toBe(1);
+    expect(result.totalUsd).toBe(100);
+  });
+
+  it("uses injected rates instead of the static defaults", () => {
+    const result = buildRollup(
+      [
+        {
+          projectId: "p1",
+          amount: 100,
+          currency: "EUR",
+          status: "PENDING",
+          createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        },
+      ],
+      now,
+      { EUR: 2 }
+    );
+    expect(result.totalUsd).toBe(200);
+  });
 });

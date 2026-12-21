@@ -28,3 +28,13 @@ export function validateStatusTransition(
   }
   throw new AppError(400, "Transitions to DRAFT are not allowed");
 }
+
+export function canEditRequest(status: string, stepStatuses: string[]): boolean {
+  if (status === "DRAFT") return true;
+  if (status !== "PENDING") return false;
+  return stepStatuses.every((s) => s === "PENDING");
+}
+
+export function canCancelRequest(status: string): boolean {
+  return status === "DRAFT" || status === "PENDING";
+}

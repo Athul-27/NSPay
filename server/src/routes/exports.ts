@@ -2,21 +2,24 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { buildRequestWhere } from "./requests.js";
-import { toUsd } from "../lib/rates.js";
+import { fetchRates, toUsdWithRates } from "../lib/rates.js";
 import { buildXlsx, buildPdf, type ExportRow } from "../services/export.js";
 
 const router = Router();
 router.use(requireAuth);
 
 async function getRows(query: Record<string, string | undefined>): Promise<ExportRow[]> {
-  const requests = await prisma.purchaseRequest.findMany({
-    where: buildRequestWhere(
-      { id: String((query as Record<string, unknown>).__userId ?? ""), role: String((query as Record<string, unknown>).__role ?? "REQUESTER") },
-      query
-    ),
-    include: { createdBy: { select: { name: true } } },
-    orderBy: { createdAt: "desc" },
-  });
+  const [requests, rates] = await Promise.all([
+    prisma.purchaseRequest.findMany({
+      where: buildRequestWhere(
+        { id: String((query as Record<string, unknown>).__userId ?? ""), role: String((query as Record<string, unknown>).__role ?? "REQUESTER") },
+        query
+      ),
+      include: { createdBy: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    fetchRates(),
+  ]);
   return requests.map((r) => ({
     id: r.id,
     title: r.title,
@@ -24,7 +27,7 @@ async function getRows(query: Record<string, string | undefined>): Promise<Expor
     department: r.department,
     amount: Number(r.amount),
     currency: r.currency,
-    amountUsd: toUsd(Number(r.amount), r.currency),
+    amountUsd: toUsdWithRates(Number(r.amount), r.currency, rates),
     status: r.status,
     projectId: r.projectId,
     createdAt: r.createdAt,

@@ -19,7 +19,10 @@ router.get("/pending", async (req, res, next) => {
         createdBy: { select: { id: true, name: true, email: true, department: true } },
         approvalSteps: {
           orderBy: { stepOrder: "asc" },
-          include: { approver: { select: { id: true, name: true } } },
+          include: {
+            approver: { select: { id: true, name: true } },
+            template: { select: { id: true, name: true } },
+          },
         },
       },
       orderBy: { updatedAt: "desc" },

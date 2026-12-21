@@ -14,6 +14,7 @@ import notificationRoutes from "./routes/notifications.js";
 import exportRoutes from "./routes/exports.js";
 import adminRoutes from "./routes/admin.js";
 import dashboardRoutes from "./routes/dashboard.js";
+import projectRoutes from "./routes/projects.js";
 
 mkdirSync(UPLOADS_DIR, { recursive: true });
 
@@ -36,6 +37,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/export", exportRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/projects", projectRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

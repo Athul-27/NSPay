@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { evaluateBudget } from "../src/services/policy.js";
+import { evaluateBudget, combineWarnings } from "../src/services/policy.js";
 
 describe("evaluateBudget", () => {
   it("allows when no policy exists", () => {
@@ -33,5 +33,20 @@ describe("evaluateBudget", () => {
   it("does not warn below 80%", () => {
     const v = evaluateBudget(1000, 1000, 10000);
     expect(v.warning).toBeNull();
+  });
+});
+
+describe("combineWarnings", () => {
+  it("returns null when there are no parts", () => {
+    expect(combineWarnings()).toBeNull();
+    expect(combineWarnings(null, null)).toBeNull();
+  });
+
+  it("skips null and empty parts", () => {
+    expect(combineWarnings(null, "", "only")).toBe("only");
+  });
+
+  it("joins present parts with a space", () => {
+    expect(combineWarnings("first", null, "second")).toBe("first second");
   });
 });

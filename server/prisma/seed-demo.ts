@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { pickTemplate } from "../src/services/approval.js";
 
 const prisma = new PrismaClient();
 
@@ -9,7 +10,7 @@ const countArg = process.argv.find((a) => a.startsWith("--count="));
 const parsedCount = countArg ? Number.parseInt(countArg.slice(8), 10) : NaN;
 const COUNT = Number.isFinite(parsedCount) && parsedCount > 0 ? parsedCount : 60;
 
-type RequestStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "PAID";
+type RequestStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "PAID" | "CANCELLED";
 type RequestTypeName = "MATERIAL" | "SERVICE" | "TRAVEL" | "MISC";
 type StepState = "PENDING" | "APPROVED" | "REJECTED" | "SKIPPED";
 type Notif = {
@@ -252,7 +253,12 @@ async function main() {
     where: { isActive: true },
     include: { steps: { orderBy: { stepOrder: "asc" }, include: { approver: true } } },
   });
-  const templateByType = new Map(templates.map((t) => [t.requestType, t]));
+  const templateByType = new Map<RequestTypeName, typeof templates>();
+  for (const t of templates) {
+    const list = templateByType.get(t.requestType);
+    if (list) list.push(t);
+    else templateByType.set(t.requestType, [t]);
+  }
 
   const plan = buildPlan(COUNT);
   const stats = { requests: 0, travel: 0, reimbursements: 0, notifications: 0, steps: 0 };
@@ -293,7 +299,18 @@ async function main() {
         const title = isTravel ? `${pick(TRAVEL_PURPOSES)} - ${destination}` : pick(TITLE_POOLS[type]);
         const description = pick(DESCRIPTIONS);
 
-        const template = templateByType.get(type) ?? null;
+        const candidates = templateByType.get(type) ?? [];
+        const template =
+          candidates.length > 0
+            ? pickTemplate(
+                candidates.map((t) => ({
+                  ...t,
+                  minAmountUsd: t.minAmountUsd === null ? null : Number(t.minAmountUsd),
+                  maxAmountUsd: t.maxAmountUsd === null ? null : Number(t.maxAmountUsd),
+                })),
+                baseUsd
+              )
+            : null;
         const tplSteps = template?.steps ?? [];
         const stepCreate: Array<{
           approverId: string;
@@ -494,6 +511,220 @@ async function main() {
     },
     { maxWait: 10000, timeout: 120000 }
   );
+
+  const steppedTpl = templates.find(
+    (t) => t.requestType === "MATERIAL" && t.steps.length >= 2
+  );
+
+  const cancelledSteppedCreator = pick(requesters);
+  const cancelledPlainCreator = pick(requesters);
+  const cancelledStepped = await prisma.purchaseRequest.create({
+    data: {
+      type: "MATERIAL",
+      title: "Cancelled - server rack expansion",
+      description: "Vendor could not deliver within the required window.",
+      amount: 4800,
+      currency: "USD",
+      department: "Operations",
+      projectId: "PRJ-INFRA",
+      status: "CANCELLED",
+      createdById: cancelledSteppedCreator.id,
+      createdAt: daysAgo(randInt(20, 60)),
+      approvalSteps: steppedTpl
+        ? {
+            create: steppedTpl.steps.map((s) => ({
+              approverId: s.approverId,
+              stepOrder: s.stepOrder,
+              templateId: steppedTpl.id,
+              status: "SKIPPED" as StepState,
+            })),
+          }
+        : undefined,
+    },
+  });
+  await prisma.notification.create({
+    data: {
+      userId: cancelledSteppedCreator.id,
+      type: "CANCELLED",
+      title: "Request cancelled",
+      message: `"${cancelledStepped.title}" was cancelled by ${cancelledSteppedCreator.name}.`,
+      read: false,
+      createdAt: daysAgo(randInt(1, 10)),
+    },
+  });
+  await prisma.purchaseRequest.create({
+    data: {
+      type: "MISC",
+      title: "Cancelled - Diwali decorations",
+      description: "Event postponed to next quarter.",
+      amount: 900,
+      currency: "USD",
+      department: "Marketing",
+      status: "CANCELLED",
+      createdById: cancelledPlainCreator.id,
+      createdAt: daysAgo(randInt(5, 45)),
+    },
+  });
+  byStatus.CANCELLED = (byStatus.CANCELLED ?? 0) + 2;
+
+  const RECEIPT_VENDORS: Record<string, string> = {
+    FLIGHT: "IndiGo Airlines",
+    HOTEL: "ITC Garden Hotel",
+    FOOD: "Team Dinner",
+    LOCAL_TRANSPORT: "Ola Cabs",
+  };
+  const RECEIPT_CATEGORIES = ["FLIGHT", "HOTEL", "FOOD", "LOCAL_TRANSPORT"] as const;
+
+  const receiptTargets = await prisma.reimbursement.findMany({
+    where: { receipts: { none: {} } },
+    orderBy: { submittedAt: "desc" },
+    take: 4,
+  });
+  for (let i = 0; i < receiptTargets.length; i++) {
+    const reimb = receiptTargets[i];
+    const parts = 2 + (i % 2);
+    const total = Number(reimb.amount);
+    let allocated = 0;
+    for (let j = 0; j < parts; j++) {
+      const category = RECEIPT_CATEGORIES[j % RECEIPT_CATEGORIES.length];
+      const isLast = j === parts - 1;
+      const part = isLast ? round2(total - allocated) : round2(total / parts);
+      allocated = round2(allocated + part);
+      await prisma.receipt.create({
+        data: {
+          reimbursementId: reimb.id,
+          filePath: `demo/${reimb.id}-${j + 1}.pdf`,
+          vendor: RECEIPT_VENDORS[category],
+          amount: part,
+          currency: reimb.currency,
+          date: new Date(reimb.submittedAt.getTime() - randInt(1, 6) * 86400000),
+          category,
+        },
+      });
+    }
+  }
+
+  const draftRequest = await prisma.purchaseRequest.findFirst({
+    where: { status: "DRAFT", receipts: { none: {} } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (draftRequest) {
+    const total = Number(draftRequest.amount);
+    const first = round2(total * 0.55);
+    const draftParts = [first, round2(total - first)];
+    const draftVendors = ["OfficeSupply Co", "TechMart"];
+    for (let j = 0; j < draftParts.length; j++) {
+      await prisma.receipt.create({
+        data: {
+          requestId: draftRequest.id,
+          filePath: `demo/draft-${draftRequest.id}-${j + 1}.pdf`,
+          vendor: draftVendors[j],
+          amount: draftParts[j],
+          currency: draftRequest.currency,
+          date: new Date(draftRequest.createdAt.getTime() - randInt(1, 5) * 86400000),
+          category: "OTHER",
+        },
+      });
+    }
+  }
+
+  const intlTravel = await prisma.travelRequest.findFirst({
+    where: { domestic: false, passportNumber: null },
+    orderBy: { request: { createdAt: "desc" } },
+  });
+  if (intlTravel) {
+    await prisma.travelRequest.update({
+      where: { id: intlTravel.id },
+      data: { passportNumber: "M4521879", visaRequired: true },
+    });
+  }
+
+  const platformBudget = await prisma.projectBudget.findUnique({
+    where: { projectId: "PRJ-PLATFORM" },
+  });
+  if (platformBudget) {
+    const limitUsd = Number(platformBudget.monthlyLimitUsd);
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const platformRows = await prisma.purchaseRequest.findMany({
+      where: {
+        projectId: "PRJ-PLATFORM",
+        status: { in: ["PENDING", "APPROVED", "PAID"] },
+        createdAt: { gte: monthStart },
+      },
+      select: { amount: true, currency: true },
+    });
+    const spendUsd = platformRows.reduce(
+      (sum, r) => sum + round2(Number(r.amount) * (RATES_TO_USD[r.currency] ?? 1)),
+      0
+    );
+    const platformWarning = (projectedUsd: number) =>
+      `This request puts project PRJ-PLATFORM at ${Math.round(
+        (projectedUsd / limitUsd) * 100
+      )}% of its monthly budget limit.`;
+    if (spendUsd < limitUsd * 0.8) {
+      const additionUsd = round2(limitUsd * 0.85 - spendUsd);
+      if (additionUsd > 0) {
+        const creator = pick(requesters);
+        const createdAt = daysAgo(randInt(1, 10));
+        const decidedAt = clampPast(new Date(createdAt.getTime() + 2 * 86400000));
+        await prisma.purchaseRequest.create({
+          data: {
+            type: "MATERIAL",
+            title: "PRJ-PLATFORM capacity top-up",
+            description: "Seeded to exercise the project budget warning path.",
+            amount: additionUsd,
+            currency: "USD",
+            department: "Operations",
+            projectId: "PRJ-PLATFORM",
+            status: "APPROVED",
+            budgetWarning: platformWarning(round2(spendUsd + additionUsd)),
+            createdById: creator.id,
+            createdAt,
+            approvalSteps: steppedTpl
+              ? {
+                  create: steppedTpl.steps.map((s) => ({
+                    approverId: s.approverId,
+                    stepOrder: s.stepOrder,
+                    templateId: steppedTpl.id,
+                    status: "APPROVED" as StepState,
+                    comment: "Approved",
+                    decidedAt,
+                  })),
+                }
+              : undefined,
+          },
+        });
+        await prisma.notification.create({
+          data: {
+            userId: creator.id,
+            type: "APPROVED",
+            title: "Request approved",
+            message: `"PRJ-PLATFORM capacity top-up" has been fully approved.`,
+            read: false,
+            createdAt: decidedAt,
+          },
+        });
+      }
+    } else if (spendUsd <= limitUsd) {
+      const existing = await prisma.purchaseRequest.findFirst({
+        where: {
+          projectId: "PRJ-PLATFORM",
+          status: { in: ["PENDING", "APPROVED", "PAID"] },
+          createdAt: { gte: monthStart },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (existing) {
+        await prisma.purchaseRequest.update({
+          where: { id: existing.id },
+          data: { budgetWarning: platformWarning(spendUsd) },
+        });
+      }
+    }
+  }
 
   const [totalRequests, totalTravel, totalReimb, totalNotifs, totalSteps] = await Promise.all([
     prisma.purchaseRequest.count(),

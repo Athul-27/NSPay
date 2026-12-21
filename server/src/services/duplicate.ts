@@ -30,3 +30,49 @@ export function findDuplicates<T extends DuplicateInput>(
   }
   return pairs;
 }
+
+export interface SimilarRequestInput {
+  createdById: string;
+  amountUsd: number;
+  title: string;
+}
+
+function normalizeTitle(title: string): string {
+  return title.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function titleTokens(title: string): string[] {
+  return normalizeTitle(title).split(/[^a-z0-9]+/).filter((t) => t.length > 0);
+}
+
+export function isSimilarRequest(a: SimilarRequestInput, b: SimilarRequestInput): boolean {
+  if (a.createdById !== b.createdById) return false;
+  const base = Math.max(Math.abs(a.amountUsd), Math.abs(b.amountUsd));
+  if (base === 0) {
+    if (a.amountUsd !== b.amountUsd) return false;
+  } else if (Math.abs(a.amountUsd - b.amountUsd) / base > 0.01) {
+    return false;
+  }
+  const titleA = normalizeTitle(a.title);
+  const titleB = normalizeTitle(b.title);
+  if (titleA === titleB) return true;
+  if (titleA.length > 0 && titleB.length > 0 && (titleA.includes(titleB) || titleB.includes(titleA))) {
+    return true;
+  }
+  const tokensA = new Set(titleTokens(a.title));
+  const tokensB = new Set(titleTokens(b.title));
+  if (tokensA.size === 0 || tokensB.size === 0) return false;
+  let overlap = 0;
+  for (const token of tokensA) {
+    if (tokensB.has(token)) overlap += 1;
+  }
+  const union = tokensA.size + tokensB.size - overlap;
+  return union > 0 && overlap / union >= 0.8;
+}
+
+export function findDuplicateRequests<T extends SimilarRequestInput>(
+  incoming: SimilarRequestInput,
+  rows: T[]
+): T[] {
+  return rows.filter((row) => isSimilarRequest(incoming, row));
+}

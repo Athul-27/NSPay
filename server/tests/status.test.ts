@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateStatusTransition } from "../src/services/status.js";
+import { validateStatusTransition, canEditRequest, canCancelRequest } from "../src/services/status.js";
 import { AppError } from "../src/lib/errors.js";
 
 const owner = { id: "user-1", role: "REQUESTER" };
@@ -59,5 +59,39 @@ describe("validateStatusTransition - unsupported transitions", () => {
     expectAppError(() => validateStatusTransition("DRAFT", "DRAFT", owner, "user-1"), 400);
     expectAppError(() => validateStatusTransition("PENDING", "DRAFT", owner, "user-1"), 400);
     expectAppError(() => validateStatusTransition("PAID", "DRAFT", admin, "user-1"), 400);
+  });
+});
+
+describe("canEditRequest", () => {
+  it("allows editing drafts regardless of step states", () => {
+    expect(canEditRequest("DRAFT", [])).toBe(true);
+    expect(canEditRequest("DRAFT", ["APPROVED"])).toBe(true);
+  });
+
+  it("allows editing pending requests only while no step is decided", () => {
+    expect(canEditRequest("PENDING", ["PENDING", "PENDING"])).toBe(true);
+    expect(canEditRequest("PENDING", ["APPROVED", "PENDING"])).toBe(false);
+    expect(canEditRequest("PENDING", ["REJECTED"])).toBe(false);
+  });
+
+  it("blocks editing settled or cancelled requests", () => {
+    expect(canEditRequest("APPROVED", ["APPROVED"])).toBe(false);
+    expect(canEditRequest("REJECTED", ["PENDING"])).toBe(false);
+    expect(canEditRequest("PAID", ["APPROVED"])).toBe(false);
+    expect(canEditRequest("CANCELLED", ["SKIPPED"])).toBe(false);
+  });
+});
+
+describe("canCancelRequest", () => {
+  it("allows cancelling drafts and pending requests", () => {
+    expect(canCancelRequest("DRAFT")).toBe(true);
+    expect(canCancelRequest("PENDING")).toBe(true);
+  });
+
+  it("blocks cancelling settled requests", () => {
+    expect(canCancelRequest("APPROVED")).toBe(false);
+    expect(canCancelRequest("REJECTED")).toBe(false);
+    expect(canCancelRequest("PAID")).toBe(false);
+    expect(canCancelRequest("CANCELLED")).toBe(false);
   });
 });

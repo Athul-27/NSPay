@@ -26,6 +26,15 @@ enum RequestStatus {
   APPROVED
   REJECTED
   PAID
+  CANCELLED
+}
+
+enum ReceiptCategory {
+  FLIGHT
+  HOTEL
+  FOOD
+  LOCAL_TRANSPORT
+  OTHER
 }
 
 enum StepStatus {
@@ -78,14 +87,17 @@ model PurchaseRequest {
   createdBy      User             @relation("CreatedRequests", fields: [createdById], references: [id])
   approvalSteps  ApprovalStep[]
   travelRequest  TravelRequest?
+  receipts       Receipt[]
 }
 
 model ApprovalTemplate {
-  id          String      @id @default(cuid())
-  name        String
-  requestType RequestType
-  isActive    Boolean     @default(true)
-  createdAt   DateTime    @default(now())
+  id             String      @id @default(cuid())
+  name           String
+  requestType    RequestType
+  isActive       Boolean     @default(true)
+  minAmountUsd   Decimal?    @db.Decimal(14, 2)
+  maxAmountUsd   Decimal?    @db.Decimal(14, 2)
+  createdAt      DateTime    @default(now())
 
   steps     ApprovalStepTemplate[]
   instances ApprovalStep[]
@@ -132,6 +144,8 @@ model TravelRequest {
   travelers     Int      @default(1)
   estimatedCost Decimal? @db.Decimal(14, 2)
   currency      String   @default("USD")
+  passportNumber String?
+  visaRequired  Boolean  @default(false)
 
   request         PurchaseRequest  @relation(fields: [requestId], references: [id], onDelete: Cascade)
   reimbursements  Reimbursement[]
@@ -152,15 +166,18 @@ model Reimbursement {
 }
 
 model Receipt {
-  id              String   @id @default(cuid())
-  reimbursementId String
+  id              String          @id @default(cuid())
+  reimbursementId String?
+  requestId       String?
   filePath        String
   vendor          String
-  amount          Decimal  @db.Decimal(14, 2)
-  currency        String   @default("USD")
+  amount          Decimal         @db.Decimal(14, 2)
+  currency        String          @default("USD")
   date            DateTime
+  category        ReceiptCategory @default(OTHER)
 
-  reimbursement Reimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
+  reimbursement Reimbursement?  @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
+  request       PurchaseRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
 }
 
 model Notification {
@@ -181,4 +198,17 @@ model BudgetPolicy {
   category       String?
   monthlyLimitUsd Decimal @db.Decimal(14, 2)
   isActive       Boolean @default(true)
+}
+
+model ProjectBudget {
+  projectId       String  @id
+  name            String
+  monthlyLimitUsd Decimal @db.Decimal(14, 2)
+  isActive        Boolean @default(true)
+}
+
+model Rate {
+  currency   String   @id
+  rateToUsd  Decimal  @db.Decimal(18, 8)
+  updatedAt  DateTime @updatedAt
 }

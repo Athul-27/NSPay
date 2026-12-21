@@ -30,17 +30,23 @@ const travelSchema = z.object({
       returnDate: z.string().min(4),
       travelers: z.number().int().min(1).max(100),
       estimatedCost: z.number().positive().optional(),
+      passportNumber: z.string().min(2).max(40).optional(),
+      visaRequired: z.boolean().optional(),
     })
     .refine((b) => new Date(b.returnDate) > new Date(b.departDate), {
       message: "returnDate must be after departDate",
       path: ["returnDate"],
+    })
+    .refine((b) => b.domestic !== false || Boolean(b.passportNumber), {
+      message: "passportNumber is required for international travel",
+      path: ["passportNumber"],
     }),
 });
 
 router.post("/", validate(travelSchema), async (req, res, next) => {
   try {
     const { body } = req.validated as { body: z.infer<typeof travelSchema>["body"] };
-    const request = await createAndSubmitRequest(
+    const { request, duplicateWarnings } = await createAndSubmitRequest(
       {
         type: "TRAVEL",
         title: body.title,
@@ -58,11 +64,13 @@ router.post("/", validate(travelSchema), async (req, res, next) => {
           travelers: body.travelers,
           estimatedCost: body.estimatedCost,
           currency: body.currency,
+          passportNumber: body.passportNumber ?? null,
+          visaRequired: body.visaRequired ?? false,
         },
       },
       req.user!
     );
-    res.status(201).json({ request: normalize(request) });
+    res.status(201).json({ request: normalize(request), duplicateWarnings });
   } catch (e) {
     next(e);
   }
@@ -83,7 +91,10 @@ router.get("/", async (req, res, next) => {
         },
         approvalSteps: {
           orderBy: { stepOrder: "asc" },
-          include: { approver: { select: { id: true, name: true } } },
+          include: {
+            approver: { select: { id: true, name: true } },
+            template: { select: { id: true, name: true } },
+          },
         },
       },
       orderBy: { createdAt: "desc" },

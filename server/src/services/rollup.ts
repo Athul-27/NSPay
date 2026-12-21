@@ -1,4 +1,4 @@
-import { toUsd } from "../lib/rates.js";
+import { RATES_TO_USD, toUsdWithRates } from "../lib/rates.js";
 
 export interface RollupInput {
   projectId: string | null;
@@ -20,13 +20,17 @@ export type RollupResult = {
   currentMonthUsd: number;
 };
 
-const EXCLUDED_STATUSES = new Set(["REJECTED", "DRAFT"]);
+const EXCLUDED_STATUSES = new Set(["REJECTED", "DRAFT", "CANCELLED"]);
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export function buildRollup(requests: RollupInput[], now: Date): RollupResult {
+export function buildRollup(
+  requests: RollupInput[],
+  now: Date,
+  rates: Record<string, number> = RATES_TO_USD
+): RollupResult {
   const currentMonth = now.toISOString().slice(0, 7);
   const byProject = new Map<
     string,
@@ -36,7 +40,7 @@ export function buildRollup(requests: RollupInput[], now: Date): RollupResult {
   for (const item of requests) {
     if (item.projectId === null) continue;
     if (EXCLUDED_STATUSES.has(item.status)) continue;
-    const usd = toUsd(item.amount, item.currency);
+    const usd = toUsdWithRates(item.amount, item.currency, rates);
     const month = item.createdAt.toISOString().slice(0, 7);
     let entry = byProject.get(item.projectId);
     if (!entry) {

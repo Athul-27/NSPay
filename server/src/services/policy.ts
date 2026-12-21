@@ -30,3 +30,8 @@ export function evaluateBudget(
       : null;
   return { allowed: true, warning, monthlySpendUsd, additionUsd, limitUsd };
 }
+
+export function combineWarnings(...parts: Array<string | null>): string | null {
+  const present = parts.filter((p): p is string => typeof p === "string" && p.length > 0);
+  return present.length > 0 ? present.join(" ") : null;
+}
