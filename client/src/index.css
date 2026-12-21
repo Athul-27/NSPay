@@ -20,9 +20,9 @@
   --color-ink-faint: #9a9da3;
 
   /* Accent (primary) */
-  --color-accent: #0f766e;
-  --color-accent-strong: #115e59;
-  --color-accent-soft: #e6f4f1;
+  --color-accent: #b91c1c;
+  --color-accent-strong: #991b1b;
+  --color-accent-soft: #fee2e2;
 
   /* Semantic: success */
   --color-success: #0f9d58;
@@ -56,7 +56,7 @@
     0 1px 2px 0 rgb(21 22 31 / 0.04), 0 4px 12px -4px rgb(21 22 31 / 0.06);
   --shadow-modal:
     0 12px 24px -6px rgb(21 22 31 / 0.16), 0 24px 48px -12px rgb(21 22 31 / 0.2);
-  --shadow-focus: 0 0 0 4px rgb(15 118 110 / 0.16);
+  --shadow-focus: 0 0 0 4px rgb(185 28 28 / 0.16);
 }
 
 html,

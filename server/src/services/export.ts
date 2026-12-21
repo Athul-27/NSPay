@@ -67,7 +67,7 @@ export async function buildPdf(rows: ExportRow[]): Promise<Buffer> {
     doc.fontSize(9).fillColor("#ffffff");
     let x = doc.page.margins.left;
     for (const c of cols) {
-      doc.rect(x, y - 2, c.width, 16).fill("#1e293b");
+      doc.rect(x, y - 2, c.width, 16).fill("#b91c1c");
       doc.text(c.label, x + 4, y + 2, { width: c.width - 8 });
       x += c.width;
     }
