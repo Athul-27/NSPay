@@ -171,22 +171,22 @@ export default function Travel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+      <div className="mb-8 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <TravelIcon />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">Travel</h1>
-          <p className="text-sm text-ink-muted">Create travel requests and track their status</p>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">Travel</h1>
+          <p className="mt-1 text-sm text-ink-muted">Create travel requests and track their status</p>
         </div>
       </div>
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <Card className="w-full shrink-0 p-6 lg:w-96">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+          <h2 className="mb-5 text-[15px] font-semibold text-ink">
             New travel request
           </h2>
-          <div className="mt-5 space-y-4">
+          <div className="space-y-5">
             <Field label="Title">
               <Input
                 value={form.title}
@@ -202,7 +202,7 @@ export default function Travel() {
                 placeholder="Purpose of the trip…"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Amount">
                 <Input
                   type="number"
@@ -237,7 +237,7 @@ export default function Travel() {
                 placeholder="e.g. PRJ-204"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Origin">
                 <Input
                   value={form.origin}
@@ -262,7 +262,7 @@ export default function Travel() {
               />
               Domestic trip
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Depart date">
                 <Input
                   type="date"
@@ -278,7 +278,7 @@ export default function Travel() {
                 />
               </Field>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Travelers">
                 <Input
                   type="number"
@@ -301,7 +301,7 @@ export default function Travel() {
 
             {submitError && <ErrorBanner message={submitError} />}
             {success && (
-              <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+              <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-4 py-3 text-sm text-success-strong">
                 <svg
                   className="mt-0.5 h-4 w-4 shrink-0"
                   viewBox="0 0 20 20"
@@ -316,7 +316,7 @@ export default function Travel() {
               </div>
             )}
 
-            <div className="border-t border-border pt-5">
+            <div className="mt-8 border-t border-border pt-5">
               <Button
                 type="button"
                 className="w-full"
@@ -329,7 +329,7 @@ export default function Travel() {
           </div>
         </Card>
 
-        <div className="min-w-0 flex-1 space-y-3">
+        <div className="min-w-0 flex-1 space-y-6">
           {error && <ErrorBanner message={error} />}
           {loading ? (
             <PageSpinner />
@@ -340,21 +340,33 @@ export default function Travel() {
             />
           ) : (
             <Card className="overflow-hidden">
-              <div className="border-b border-border px-4 py-3.5">
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              <div className="border-b border-border px-5 py-4">
+                <h2 className="text-[15px] font-semibold text-ink">
                   Your travel requests
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
-                      <th className="px-4 py-2.5 font-medium">Trip</th>
-                      <th className="px-4 py-2.5 font-medium">Dates</th>
-                      <th className="px-4 py-2.5 font-medium">Travelers</th>
-                      <th className="px-4 py-2.5 font-medium">Est. cost</th>
-                      <th className="px-4 py-2.5 font-medium">Amount</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
+                    <tr className="border-y border-border bg-surface-sunken text-left">
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Trip
+                      </th>
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Dates
+                      </th>
+                      <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Travelers
+                      </th>
+                      <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Est. cost
+                      </th>
+                      <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Amount
+                      </th>
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Status
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -365,7 +377,7 @@ export default function Travel() {
                           key={req.id}
                           className="transition-colors hover:bg-surface-sunken/60"
                         >
-                          <td className="px-4 py-3.5">
+                          <td className="px-5 py-4">
                             <Link
                               to={`/requests/${req.id}`}
                               className="font-medium text-accent hover:text-accent-strong"
@@ -373,19 +385,19 @@ export default function Travel() {
                               {req.title}
                             </Link>
                             {t && (
-                              <p className="mt-0.5 text-xs text-ink-muted">
+                              <p className="mt-1 text-xs text-ink-muted">
                                 {t.origin} → {t.destination} ·{" "}
                                 {t.domestic ? "Domestic" : "International"}
                               </p>
                             )}
                             {t && t.reimbursements && t.reimbursements.length > 0 && (
-                              <p className="mt-0.5 text-xs text-ink-faint">
+                              <p className="mt-1 text-xs text-ink-faint">
                                 {t.reimbursements.length} ·{" "}
                                 {t.reimbursements.map((r) => r.status).join(", ")}
                               </p>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 text-ink-muted">
+                          <td className="px-5 py-4 text-ink-muted">
                             {t ? (
                               <span>
                                 {formatDate(t.departDate)} – {formatDate(t.returnDate)}
@@ -394,18 +406,18 @@ export default function Travel() {
                               <span>—</span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 text-ink-muted">
+                          <td className="px-5 py-4 text-right tabular-nums text-ink-muted">
                             {t ? t.travelers : "—"}
                           </td>
-                          <td className="px-4 py-3.5 text-ink-muted">
+                          <td className="px-5 py-4 text-right font-medium tabular-nums text-ink">
                             {t && t.estimatedCost !== null
                               ? formatMoney(t.estimatedCost, t.currency)
                               : "—"}
                           </td>
-                          <td className="px-4 py-3.5 font-medium text-ink">
+                          <td className="px-5 py-4 text-right font-medium tabular-nums text-ink">
                             {formatMoney(req.amount, req.currency)}
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-5 py-4">
                             <StatusBadge status={req.status} />
                           </td>
                         </tr>

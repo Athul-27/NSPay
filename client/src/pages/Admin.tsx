@@ -195,27 +195,27 @@ export default function Admin() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+      <div className="mb-8 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <AdminIcon />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
             Admin
           </h1>
-          <p className="text-sm text-ink-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Manage users, approval templates and budget policies
           </p>
         </div>
       </div>
 
-      <div className="inline-flex gap-1 rounded-card border border-border bg-surface p-1 shadow-control">
+      <div className="inline-flex gap-1.5 rounded-card border border-border bg-surface p-1 shadow-control">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-control px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+            className={`rounded-control px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               tab === t.id
                 ? "bg-accent text-white shadow-control"
                 : "text-ink-muted hover:bg-surface-sunken hover:text-ink"
@@ -236,11 +236,11 @@ export default function Admin() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
-                    <th className="px-6 py-2.5 font-medium">Name</th>
-                    <th className="px-4 py-2.5 font-medium">Email</th>
-                    <th className="px-4 py-2.5 font-medium">Department</th>
-                    <th className="px-4 py-2.5 font-medium">Role</th>
-                    <th className="px-4 py-2.5 font-medium">Created</th>
+                    <th className="px-5 py-3 font-medium">Name</th>
+                    <th className="px-5 py-3 font-medium">Email</th>
+                    <th className="px-5 py-3 font-medium">Department</th>
+                    <th className="px-5 py-3 font-medium">Role</th>
+                    <th className="px-5 py-3 font-medium">Created</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -249,12 +249,12 @@ export default function Admin() {
                       key={u.id}
                       className="transition-colors hover:bg-surface-sunken/60"
                     >
-                      <td className="px-6 py-3.5 font-medium text-ink">{u.name}</td>
-                      <td className="px-4 py-3.5 text-ink-muted">{u.email}</td>
-                      <td className="px-4 py-3.5 text-ink-muted">
+                      <td className="px-5 py-4 font-medium text-ink">{u.name}</td>
+                      <td className="px-5 py-4 text-ink-muted">{u.email}</td>
+                      <td className="px-5 py-4 text-ink-muted">
                         {u.department ?? "—"}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-5 py-4">
                         <Select
                           className="w-36 py-1.5"
                           value={u.role}
@@ -266,7 +266,7 @@ export default function Admin() {
                           <option value="ADMIN">ADMIN</option>
                         </Select>
                       </td>
-                      <td className="px-4 py-3.5 text-ink-muted">
+                      <td className="px-5 py-4 text-ink-muted">
                         {formatDate(u.createdAt)}
                       </td>
                     </tr>
@@ -277,7 +277,7 @@ export default function Admin() {
           </Card>
         </div>
       ) : tab === "templates" ? (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {templatesError && <ErrorBanner message={templatesError} />}
           {templates.length === 0 ? (
             <EmptyState
@@ -364,7 +364,7 @@ export default function Admin() {
                 </span>
                 <div className="space-y-1">
                   {approverCandidates.length === 0 && (
-                    <p className="text-sm text-ink-muted">
+<p className="text-sm text-ink-muted">
                       No approvers available. Promote a user to APPROVER first.
                     </p>
                   )}
@@ -407,17 +407,17 @@ export default function Admin() {
           </Card>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {policiesError && <ErrorBanner message={policiesError} />}
           <Card>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
-                    <th className="px-6 py-2.5 font-medium">Department</th>
-                    <th className="px-4 py-2.5 font-medium">Category</th>
-                    <th className="px-4 py-2.5 font-medium">Monthly limit</th>
-                    <th className="px-6 py-2.5 text-right font-medium">Actions</th>
+                    <th className="px-5 py-3 font-medium">Department</th>
+                    <th className="px-5 py-3 font-medium">Category</th>
+                    <th className="px-5 py-3 text-right font-medium">Monthly limit</th>
+                    <th className="px-5 py-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -426,16 +426,16 @@ export default function Admin() {
                       key={p.id}
                       className="transition-colors hover:bg-surface-sunken/60"
                     >
-                      <td className="px-6 py-3.5 font-medium text-ink">
+                      <td className="px-5 py-4 font-medium text-ink">
                         {p.department}
                       </td>
-                      <td className="px-4 py-3.5 text-ink-muted">
+                      <td className="px-5 py-4 text-ink-muted">
                         {p.category ?? "Any"}
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-ink">
+                      <td className="px-5 py-4 text-right font-medium text-ink tabular-nums">
                         {formatMoney(p.monthlyLimitUsd, "USD")}
                       </td>
-                      <td className="px-6 py-3.5 text-right">
+                      <td className="px-5 py-4 text-right">
                         <Button
                           type="button"
                           variant="ghost"
@@ -456,7 +456,7 @@ export default function Admin() {
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
               New policy
             </h2>
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-3">
               <Field label="Department">
                 <Input
                   value={polDepartment}
@@ -494,7 +494,7 @@ export default function Admin() {
             )}
             <Button
               type="button"
-              className="mt-4"
+              className="mt-8"
               disabled={polSaving}
               onClick={() => void submitPolicy()}
             >

@@ -144,37 +144,41 @@ export default function NewRequest() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+      <div className="mb-8 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <SparklesIcon />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">New Request</h1>
-          <p className="text-sm text-ink-muted">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">New Request</h1>
+          <p className="mt-1 text-sm text-ink-muted">
             Describe it in plain language — AI fills in the form for you
           </p>
         </div>
       </div>
 
       <Card className="p-6">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">AI Intake</h2>
-        <div className="mt-5 space-y-4">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">AI Intake</h2>
+        <div className="space-y-6">
           <Textarea
             rows={4}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Describe what you need in plain language, e.g. 'Engineering team needs 5 laptops around 1200 USD each before Dec 20'"
           />
-          <Button onClick={() => void runIntake()} disabled={analyzing}>
-            {analyzing ? "Analyzing..." : "Analyze with AI"}
-          </Button>
+          <div className="flex items-center gap-3">
+            <Button onClick={() => void runIntake()} disabled={analyzing}>
+              {analyzing ? "Analyzing..." : "Analyze with AI"}
+            </Button>
+          </div>
           {intakeError && <ErrorBanner message={intakeError} />}
           {result && (
-            <div className="rounded-control border border-border bg-surface-sunken p-4">
+            <div className="rounded-control border border-border bg-surface-sunken p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-medium text-ink">
                   Confidence:{" "}
-                  <span className="font-semibold text-accent-strong">{confidencePct}%</span>
+                  <span className="font-semibold tabular-nums text-accent-strong">
+                    {confidencePct}%
+                  </span>
                 </p>
                 <p className="text-xs font-medium text-accent-strong">
                   Form pre-filled — review and submit
@@ -187,7 +191,7 @@ export default function NewRequest() {
                 />
               </div>
               {result.matched.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                <div className="mt-4 flex flex-wrap gap-3">
                   {result.matched.map((m) => (
                     <span
                       key={m}
@@ -205,7 +209,7 @@ export default function NewRequest() {
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-ink-faint">Amount</dt>
-                  <dd className="mt-1 text-sm font-medium text-ink">
+                  <dd className="mt-1 text-sm font-medium tabular-nums text-ink">
                     {result.amount !== null
                       ? `${result.amount} ${result.currency ?? ""}`.trim()
                       : "—"}
@@ -233,7 +237,7 @@ export default function NewRequest() {
                 </div>
               </dl>
               {result.type === "TRAVEL" && (
-                <div className="mt-4 flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-3.5 py-2.5 text-sm text-info-strong">
+                <div className="mt-4 flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-4 py-3 text-sm text-info-strong">
                   <InfoIcon />
                   <span>
                     Travel requests need trip details — use the{" "}
@@ -253,38 +257,40 @@ export default function NewRequest() {
       </Card>
 
       <Card className="p-6">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Details</h2>
-        <div className="mt-5 space-y-4">
-          <Field label="Type">
-            <Select
-              value={form.type}
-              onChange={(e) => set("type", e.target.value as RequestType)}
-            >
-              {TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Title">
-            <Input
-              value={form.title}
-              onChange={(e) => set("title", e.target.value)}
-              placeholder="What is this request for?"
-              required
-            />
-          </Field>
-          <Field label="Description">
-            <Textarea
-              rows={4}
-              value={form.description}
-              onChange={(e) => set("description", e.target.value)}
-              placeholder="Details, justification, links..."
-              required
-            />
-          </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">Details</h2>
+        <div className="space-y-6">
+          <div className="space-y-5">
+            <Field label="Type">
+              <Select
+                value={form.type}
+                onChange={(e) => set("type", e.target.value as RequestType)}
+              >
+                {TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Title">
+              <Input
+                value={form.title}
+                onChange={(e) => set("title", e.target.value)}
+                placeholder="What is this request for?"
+                required
+              />
+            </Field>
+            <Field label="Description">
+              <Textarea
+                rows={4}
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+                placeholder="Details, justification, links..."
+                required
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
             <Field label="Amount">
               <Input
                 type="number"
@@ -326,7 +332,7 @@ export default function NewRequest() {
           {submitError && <ErrorBanner message={submitError} />}
 
           {form.type === "TRAVEL" ? (
-            <div className="flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-3.5 py-2.5 text-sm text-info-strong">
+            <div className="flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-4 py-3 text-sm text-info-strong">
               <InfoIcon />
               <span>
                 Travel requests need trip details — use the{" "}
@@ -340,7 +346,7 @@ export default function NewRequest() {
               </span>
             </div>
           ) : (
-            <div className="flex items-center justify-end border-t border-border pt-5">
+            <div className="mt-8 flex justify-end gap-3 border-t border-border pt-5">
               <Button onClick={() => void submit()} disabled={submitting}>
                 {submitting ? "Submitting..." : "Submit for approval"}
               </Button>

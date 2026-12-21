@@ -127,18 +127,18 @@ export default function Approvals() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+      <div className="mb-8 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <ApprovalsIcon />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">Approvals</h1>
-          <p className="text-sm text-ink-muted">Requests waiting for your decision</p>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">Approvals</h1>
+          <p className="mt-1 text-sm text-ink-muted">Requests waiting for your decision</p>
         </div>
       </div>
 
       {success && (
-        <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+        <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-4 py-3 text-sm text-success-strong">
           <svg
             className="mt-0.5 h-4 w-4 shrink-0"
             viewBox="0 0 20 20"
@@ -163,18 +163,18 @@ export default function Approvals() {
           message="No requests are waiting for your approval."
         />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {requests.map((req) => {
             const myStep = currentStepOrder(req);
             return (
-              <Card key={req.id} className="p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <Card key={req.id} className="p-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex min-w-0 gap-3.5">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
                       <RequestIcon />
                     </span>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-3">
                         <Link
                           to={`/requests/${req.id}`}
                           className="text-base font-semibold tracking-[-0.01em] text-ink transition-colors hover:text-accent"
@@ -184,13 +184,13 @@ export default function Approvals() {
                         <TypeBadge type={req.type} />
                         <StatusBadge status={req.status} />
                       </div>
-                      <p className="mt-1 text-sm text-ink-muted">
+                      <p className="mt-1 text-sm tabular-nums text-ink-muted">
                         {req.createdBy.name} · {req.department} ·{" "}
                         {formatMoney(req.amount, req.currency)} · {formatDate(req.createdAt)}
                       </p>
                     </div>
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex shrink-0 gap-3">
                     <Button type="button" onClick={() => openDecision(req, "approve")}>
                       Approve
                     </Button>
@@ -204,17 +204,17 @@ export default function Approvals() {
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-control border border-accent/15 bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent-strong">
+                <div className="mt-5 rounded-control border border-accent/15 bg-accent-soft px-5 py-4 text-sm font-medium tabular-nums text-accent-strong">
                   Your decision is step {myStep} of {req.approvalSteps.length}
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-5 flex flex-wrap gap-3">
                   {req.approvalSteps.map((step) => {
                     const active = step.status === "PENDING" && step.stepOrder === myStep;
                     return (
                       <div
                         key={step.id}
-                        className={`flex items-center gap-2 rounded-control border px-3 py-2 text-sm ${
+                        className={`flex items-center gap-3 rounded-control border px-5 py-4 text-sm tabular-nums ${
                           active
                             ? "border-accent/40 bg-accent-soft ring-1 ring-accent/30"
                             : "border-border bg-surface-sunken"
@@ -238,7 +238,7 @@ export default function Approvals() {
         onClose={() => setDecision(null)}
         title={decision?.action === "approve" ? "Approve request" : "Reject request"}
       >
-        <div className="space-y-4">
+        <div className="space-y-5">
           <p className="text-sm leading-relaxed text-ink-muted">
             {decision?.action === "approve"
               ? `Approve "${decision?.request.title}"?`
@@ -253,7 +253,7 @@ export default function Approvals() {
             />
           </Field>
           {actionError && <ErrorBanner message={actionError} />}
-          <div className="flex justify-end gap-2 border-t border-border pt-4">
+          <div className="flex justify-end gap-3 border-t border-border pt-5">
             <Button
               type="button"
               variant="secondary"

@@ -138,20 +138,20 @@ export default function RequestDetail() {
   const travel = request.travelRequest;
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+    <div className="space-y-6">
+      <div className="mb-8 flex items-start gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <RequestIcon />
         </div>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
               {request.title}
             </h1>
             <StatusBadge status={request.status} />
             <TypeBadge type={request.type} />
           </div>
-          <p className="mt-0.5 text-sm text-ink-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Created by {request.createdBy.name} · {formatDate(request.createdAt)} ·{" "}
             {request.department}
           </p>
@@ -161,7 +161,7 @@ export default function RequestDetail() {
       {request.budgetWarning && <WarningBanner message={request.budgetWarning} />}
 
       {recorded && (
-        <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+        <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-4 py-3 text-sm text-success-strong">
           <svg
             className="mt-0.5 h-4 w-4 shrink-0"
             viewBox="0 0 20 20"
@@ -177,13 +177,13 @@ export default function RequestDetail() {
       )}
 
       <Card className="p-6">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">
           Request details
         </h2>
-        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
           <div>
             <dt className="text-xs text-ink-faint">Amount</dt>
-            <dd className="mt-1 text-sm font-medium text-ink">
+            <dd className="mt-1 text-sm font-medium text-ink tabular-nums">
               {formatMoney(request.amount, request.currency)}
             </dd>
           </div>
@@ -210,10 +210,10 @@ export default function RequestDetail() {
 
       {travel && (
         <Card className="p-6">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+          <h2 className="mb-5 text-[15px] font-semibold text-ink">
             Trip details
           </h2>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-ink">{travel.origin}</span>
             <span className="text-ink-faint">→</span>
             <span className="text-sm font-medium text-ink">{travel.destination}</span>
@@ -240,7 +240,7 @@ export default function RequestDetail() {
             </div>
             <div>
               <dt className="text-xs text-ink-faint">Estimated cost</dt>
-              <dd className="mt-1 text-sm text-ink">
+              <dd className="mt-1 text-sm text-ink tabular-nums">
                 {travel.estimatedCost !== null
                   ? formatMoney(travel.estimatedCost, travel.currency)
                   : "—"}
@@ -252,13 +252,13 @@ export default function RequestDetail() {
               <h3 className="text-xs font-medium uppercase tracking-wide text-ink-faint">
                 Reimbursements
               </h3>
-              <ul className="mt-2.5 space-y-2">
+              <ul className="mt-2.5 space-y-3">
                 {travel.reimbursements.map((reimb) => (
                   <li
                     key={reimb.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-sunken px-3.5 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-sunken px-3.5 py-3.5"
                   >
-                    <span className="text-sm font-medium text-ink">
+                    <span className="text-sm font-medium text-ink tabular-nums">
                       {formatMoney(reimb.amount, reimb.currency)}
                     </span>
                     <span className="flex items-center gap-2">
@@ -277,24 +277,22 @@ export default function RequestDetail() {
       )}
 
       <Card className="p-6">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">
           Approval chain
         </h2>
         {request.approvalSteps.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-muted">No approval steps configured.</p>
+          <p className="text-sm text-ink-muted">No approval steps configured.</p>
         ) : (
-          <ol className="mt-4">
+          <ol>
             {request.approvalSteps.map((step, i) => (
               <li
                 key={step.id}
-                className={`relative flex gap-3.5 ${
-                  i < request.approvalSteps.length - 1 ? "pb-5" : ""
-                }`}
+                className="relative flex gap-3.5 py-4"
               >
                 {i < request.approvalSteps.length - 1 && (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-0 left-[6px] top-5 w-px bg-border"
+                    className="absolute -bottom-[22px] left-[6px] top-[34px] w-px bg-border"
                   />
                 )}
                 <span
@@ -331,7 +329,7 @@ export default function RequestDetail() {
 
       {myStep && (
         <Card className="p-6">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-3">
             <Button onClick={() => openDecision("APPROVE")}>Approve</Button>
             <Button variant="danger" onClick={() => openDecision("REJECT")}>
               Reject
@@ -351,7 +349,7 @@ export default function RequestDetail() {
         onClose={closeDecision}
         title={decision === "REJECT" ? "Reject request" : "Approve request"}
       >
-        <div className="space-y-4">
+        <div className="space-y-5">
           <Field label="Comment (optional)">
             <Textarea
               rows={3}
@@ -361,7 +359,7 @@ export default function RequestDetail() {
             />
           </Field>
           {actionError && <ErrorBanner message={actionError} />}
-          <div className="flex justify-end gap-2 border-t border-border pt-4">
+          <div className="mt-8 flex justify-end gap-3 border-t border-border pt-4">
             <Button variant="secondary" onClick={closeDecision} disabled={acting}>
               Cancel
             </Button>

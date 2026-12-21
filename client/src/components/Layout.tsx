@@ -264,13 +264,13 @@ function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-96 rounded-card border border-border bg-surface shadow-modal">
-          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+        <div className="absolute right-0 z-40 mt-3 w-96 rounded-card border border-border bg-surface shadow-modal">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3">
             <span className="text-sm font-semibold text-ink">Notifications</span>
             {unread > 0 && (
               <button
                 type="button"
-                className="rounded-sm px-1 py-0.5 text-xs font-medium text-accent transition-colors hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="rounded-sm px-1.5 py-0.5 text-xs font-medium text-accent transition-colors hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 onClick={async () => {
                   await api.markAllNotificationsRead().catch(() => undefined);
                   await refresh();
@@ -280,7 +280,7 @@ function NotificationBell() {
               </button>
             )}
           </div>
-          <div className="max-h-80 overflow-y-auto">
+          <div className="max-h-96 overflow-y-auto">
             {notifications.length === 0 && (
               <p className="px-5 py-8 text-center text-sm text-ink-faint">No notifications</p>
             )}
@@ -299,8 +299,8 @@ function NotificationBell() {
                   {!n.read && <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />}
                   {n.title}
                 </p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{n.message}</p>
-                <p className="mt-0.5 text-[11px] text-ink-faint">{api.formatDateTime(n.createdAt)}</p>
+                <p className="mt-1 line-clamp-2 text-xs text-ink-muted">{n.message}</p>
+                <p className="mt-1 text-[11px] text-ink-faint">{api.formatDateTime(n.createdAt)}</p>
               </button>
             ))}
           </div>
@@ -323,7 +323,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-[15px] font-bold text-white shadow-control">
               P
@@ -332,7 +332,7 @@ export default function Layout() {
               ProcureFlow
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <NotificationBell />
             <div className="hidden text-right sm:block">
               <p className="text-sm font-medium leading-tight text-ink">{user?.name}</p>
@@ -347,19 +347,19 @@ export default function Layout() {
                 logout();
                 navigate("/login");
               }}
-              className="rounded-control px-3.5 py-2 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="rounded-control px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Log out
             </button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:hidden">
+        <nav className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 pb-2.5 sm:hidden">
           {items.map((item) => (
             <NavLinkItem key={item.to} item={item} />
           ))}
         </nav>
       </header>
-      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-8">
         <aside className="hidden w-56 shrink-0 md:block">
           <nav className="sticky top-24 flex flex-col gap-1.5 rounded-card border border-border bg-surface p-2.5 shadow-card">
             {items.map((item) => (

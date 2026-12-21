@@ -166,16 +166,16 @@ export default function Notifications() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
             <BellIcon />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
               Notifications
             </h1>
-            <p className="text-sm text-ink-muted">
+            <p className="mt-1 text-sm text-ink-muted">
               Updates on your requests and approvals
             </p>
           </div>

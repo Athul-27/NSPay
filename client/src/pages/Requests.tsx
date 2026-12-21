@@ -95,21 +95,21 @@ export default function Requests() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+          <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
             <RequestsIcon />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
               Requests
             </h1>
-            <p className="text-sm text-ink-muted">
+            <p className="mt-1 text-sm text-ink-muted">
               Browse, filter and export purchase requests
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           <Button variant="secondary" onClick={() => handleExport("xlsx")}>
             Export XLSX
           </Button>
@@ -121,16 +121,16 @@ export default function Requests() {
 
       {exportError && <ErrorBanner message={exportError} />}
 
-      <Card className="p-5">
+      <Card className="p-6 mb-6">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             applySearch();
           }}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
+          className="flex flex-wrap gap-3"
         >
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium text-ink-muted">
+            <span className="mb-2 block text-[13px] font-medium text-ink-muted">
               Search
             </span>
             <div className="flex gap-2">
@@ -220,14 +220,14 @@ export default function Requests() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
-                  <th className="px-6 py-2.5 font-medium">Title</th>
-                  <th className="px-4 py-2.5 font-medium">Type</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Amount</th>
-                  <th className="px-4 py-2.5 font-medium">Department</th>
-                  <th className="px-4 py-2.5 font-medium">Requester</th>
-                  <th className="px-6 py-2.5 font-medium">Created</th>
+                <tr className="border-y border-border bg-surface-sunken text-left">
+                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Title</th>
+                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Type</th>
+                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Status</th>
+                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-ink-faint">Amount</th>
+                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Department</th>
+                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Requester</th>
+                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Created</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -236,7 +236,7 @@ export default function Requests() {
                     key={r.id}
                     className="transition-colors hover:bg-surface-sunken/60"
                   >
-                    <td className="px-6 py-3.5">
+                    <td className="px-5 py-4 text-sm">
                       <Link
                         to={`/requests/${r.id}`}
                         className="font-medium text-accent hover:text-accent-strong"
@@ -244,18 +244,18 @@ export default function Requests() {
                         {r.title}
                       </Link>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-5 py-4 text-sm">
                       <TypeBadge type={r.type} />
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-5 py-4 text-sm">
                       <StatusBadge status={r.status} />
                     </td>
-                    <td className="px-4 py-3.5 font-medium text-ink">
+                    <td className="px-5 py-4 text-right text-sm font-medium text-ink tabular-nums">
                       {formatMoney(r.amount, r.currency)}
                     </td>
-                    <td className="px-4 py-3.5 text-ink-muted">{r.department}</td>
-                    <td className="px-4 py-3.5 text-ink-muted">{r.createdBy.name}</td>
-                    <td className="px-6 py-3.5 text-ink-muted">
+                    <td className="px-5 py-4 text-sm text-ink-muted">{r.department}</td>
+                    <td className="px-5 py-4 text-sm text-ink-muted">{r.createdBy.name}</td>
+                    <td className="px-5 py-4 text-sm text-ink-muted">
                       {formatDate(r.createdAt)}
                     </td>
                   </tr>

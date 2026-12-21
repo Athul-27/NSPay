@@ -22,19 +22,19 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <Card className="w-full max-w-md p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-lg font-bold text-white shadow-control">
+      <Card className="w-full max-w-md p-8 sm:p-10">
+        <div className="mb-8 flex items-center gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-lg font-bold text-white shadow-control">
             P
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">ProcureFlow</h1>
-            <p className="text-sm text-ink-muted">AI-native procurement &amp; travel approvals</p>
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">ProcureFlow</h1>
+            <p className="mt-1 text-sm text-ink-muted">AI-native procurement &amp; travel approvals</p>
           </div>
         </div>
 
         <form
-          className="space-y-4"
+          className="space-y-5"
           onSubmit={async (e) => {
             e.preventDefault();
             setPending(true);

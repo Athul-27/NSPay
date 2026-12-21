@@ -42,7 +42,7 @@ export function Input({
 }: InputHTMLAttributes<HTMLInputElement>) {
   const fileClass =
     type === "file"
-      ? "cursor-pointer text-ink-muted file:mr-3 file:rounded-sm file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-accent-strong hover:file:bg-accent/15"
+      ? "cursor-pointer text-ink-muted file:mr-3.5 file:rounded-sm file:border-0 file:bg-accent-soft file:px-3.5 file:py-2 file:text-[13px] file:font-medium file:text-accent-strong hover:file:bg-accent/15"
       : "";
   return (
     <input
@@ -61,7 +61,7 @@ export function Select({
   return (
     <div className="relative">
       <select
-        className={`${fieldClass} appearance-none pr-9 ${className}`}
+        className={`${fieldClass} appearance-none pr-10 ${className}`}
         {...props}
       >
         {children}
@@ -106,10 +106,10 @@ export function Field({
       </span>
       {children}
       {hint && !error && (
-        <span className="mt-1.5 block text-xs text-ink-faint">{hint}</span>
+        <span className="mt-2 block text-xs text-ink-faint">{hint}</span>
       )}
       {error && (
-        <span className="mt-1.5 block text-xs text-danger">{error}</span>
+        <span className="mt-2 block text-xs text-danger">{error}</span>
       )}
     </label>
   );
@@ -161,7 +161,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-surface-sunken px-6 py-16 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-ink-faint">
+      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface text-ink-faint">
         <svg
           className="h-4.5 w-4.5"
           viewBox="0 0 20 20"
@@ -178,9 +178,9 @@ export function EmptyState({
       </div>
       <p className="text-sm font-semibold text-ink">{title}</p>
       {message && (
-        <p className="mt-1 max-w-sm text-sm text-ink-muted">{message}</p>
+        <p className="mt-1.5 max-w-sm text-sm text-ink-muted">{message}</p>
       )}
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -222,7 +222,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 py-1 text-xs font-medium ${badgeColors[value] ?? "bg-surface-sunken text-ink-muted"} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill px-3 py-1.5 text-xs font-medium ${badgeColors[value] ?? "bg-surface-sunken text-ink-muted"} ${className}`}
     >
       <span
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColors[value] ?? "bg-ink-faint"}`}
@@ -268,7 +268,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-sm p-1 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="rounded-sm p-1.5 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <svg
               className="h-4 w-4"
@@ -289,7 +289,7 @@ export function Modal({
 
 export function ErrorBanner({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-control border border-danger/15 bg-danger-soft px-4 py-3 text-sm text-danger-strong">
+    <div className="flex items-start gap-3 rounded-control border border-danger/15 bg-danger-soft px-4 py-3 text-sm text-danger-strong">
       <svg
         className="mt-0.5 h-4 w-4 shrink-0"
         viewBox="0 0 20 20"
@@ -307,7 +307,7 @@ export function ErrorBanner({ message }: { message: string }) {
 
 export function WarningBanner({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-control border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+    <div className="flex items-start gap-3 rounded-control border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning-strong">
       <svg
         className="mt-0.5 h-4 w-4 shrink-0"
         viewBox="0 0 20 20"

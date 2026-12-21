@@ -299,15 +299,15 @@ export default function Reimbursements() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+      <div className="mb-8 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <ReceiptIcon />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">
             Reimbursements
           </h1>
-          <p className="text-sm text-ink-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Submit expense claims against your travel requests
           </p>
         </div>
@@ -320,7 +320,7 @@ export default function Reimbursements() {
           {error && <ErrorBanner message={error} />}
 
           <Card className="p-6">
-            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+            <h2 className="mb-5 text-[15px] font-semibold text-ink">
               Submit reimbursement
             </h2>
             <div className="mt-5 space-y-5">
@@ -340,7 +340,7 @@ export default function Reimbursements() {
                   ))}
                 </Select>
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-5">
                 <Field label="Amount">
                   <Input
                     type="number"
@@ -375,11 +375,11 @@ export default function Reimbursements() {
                     {receipts.length === 1 ? "receipt" : "receipts"}
                   </span>
                 </div>
-                <div className="space-y-3">
+                <div className="space-y-5">
                   {receipts.map((row, i) => (
                     <div
                       key={i}
-                      className="rounded-control border border-border bg-surface-sunken p-4 transition-colors hover:border-border-strong"
+                      className="rounded-control border border-border bg-surface-sunken p-6 transition-colors hover:border-border-strong"
                     >
                       <div className="mb-3.5 flex items-center justify-between">
                         <span className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
@@ -388,13 +388,13 @@ export default function Reimbursements() {
                         <button
                           type="button"
                           onClick={() => removeReceipt(i)}
-                          className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
+                          className="inline-flex items-center gap-2 rounded-control px-4 py-2.5 text-sm font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
                         >
                           <TrashIcon />
                           Remove
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
                         <Field label="Vendor">
                           <Input
                             value={row.vendor}
@@ -440,7 +440,7 @@ export default function Reimbursements() {
                           />
                         </Field>
                       </div>
-                      <div className="mt-3">
+                      <div className="mt-5">
                         <Field label="File (PDF or image)">
                           <Input
                             type="file"
@@ -459,7 +459,7 @@ export default function Reimbursements() {
                 <button
                   type="button"
                   onClick={addReceipt}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-control border border-dashed border-border-strong px-3.5 py-2 text-sm font-medium text-ink-muted transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="mt-3 inline-flex items-center gap-2 rounded-control border border-dashed border-border-strong px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <PlusIcon />
                   Add receipt
@@ -468,7 +468,7 @@ export default function Reimbursements() {
 
               {submitError && <ErrorBanner message={submitError} />}
               {success && (
-                <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-3.5 py-2.5 text-sm text-success-strong">
+                <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-4 py-3 text-sm text-success-strong">
                   <svg
                     className="mt-0.5 h-4 w-4 shrink-0"
                     viewBox="0 0 20 20"
@@ -494,7 +494,7 @@ export default function Reimbursements() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-border pt-5">
+              <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
                 <p className="text-xs text-ink-faint">
                   Receipts are checked for duplicates automatically on submit.
                 </p>
@@ -510,7 +510,7 @@ export default function Reimbursements() {
           </Card>
 
           <Card className="p-6">
-            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+            <h2 className="mb-5 text-[15px] font-semibold text-ink">
               Your reimbursements
             </h2>
             {reimbursements.length === 0 ? (
@@ -524,17 +524,31 @@ export default function Reimbursements() {
               <div className="mt-5 -mx-6 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
-                      <th className="px-6 py-2.5 font-medium">Travel</th>
+                    <tr className="border-y border-border bg-surface-sunken text-left">
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Travel
+                      </th>
                       {showRequester && (
-                        <th className="px-4 py-2.5 font-medium">Requester</th>
+                        <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                          Requester
+                        </th>
                       )}
-                      <th className="px-4 py-2.5 font-medium">Amount</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium">Submitted</th>
-                      <th className="px-4 py-2.5 font-medium">Receipts</th>
+                      <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Amount
+                      </th>
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Status
+                      </th>
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Submitted
+                      </th>
+                      <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                        Receipts
+                      </th>
                       {canDecide && (
-                        <th className="px-6 py-2.5 font-medium">Actions</th>
+                        <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                          Actions
+                        </th>
                       )}
                     </tr>
                   </thead>
@@ -544,7 +558,7 @@ export default function Reimbursements() {
                         key={r.id}
                         className="transition-colors hover:bg-surface-sunken/60"
                       >
-                        <td className="px-6 py-3.5">
+                        <td className="px-5 py-4">
                           <Link
                             to={`/requests/${r.travelRequest.request.id}`}
                             className="font-medium text-accent hover:text-accent-strong"
@@ -553,29 +567,28 @@ export default function Reimbursements() {
                           </Link>
                         </td>
                         {showRequester && (
-                          <td className="px-4 py-3.5 text-ink-muted">
+                          <td className="px-5 py-4 text-ink-muted">
                             {r.requester.name}
                           </td>
                         )}
-                        <td className="px-4 py-3.5 font-medium text-ink">
+                        <td className="px-5 py-4 text-right font-medium text-ink tabular-nums">
                           {formatMoney(r.amount, r.currency)}
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="px-5 py-4">
                           <StatusBadge status={r.status} />
                         </td>
-                        <td className="px-4 py-3.5 text-ink-muted">
+                        <td className="px-5 py-4 text-ink-muted">
                           {formatDate(r.submittedAt)}
                         </td>
-                        <td className="px-4 py-3.5 text-ink-muted">
+                        <td className="px-5 py-4 text-ink-muted">
                           {r.receipts.length}
                         </td>
                         {canDecide && (
-                          <td className="px-6 py-3.5">
+                          <td className="px-5 py-4">
                             {r.status === "SUBMITTED" ? (
                               <div className="flex gap-2">
                                 <Button
                                   type="button"
-                                  className="px-2.5 py-1 text-xs"
                                   onClick={() => openDecision(r, "approve")}
                                 >
                                   Approve
@@ -583,7 +596,6 @@ export default function Reimbursements() {
                                 <Button
                                   type="button"
                                   variant="danger"
-                                  className="px-2.5 py-1 text-xs"
                                   onClick={() => openDecision(r, "reject")}
                                 >
                                   Reject
@@ -604,7 +616,7 @@ export default function Reimbursements() {
 
           {duplicates.length > 0 && (
             <Card className="p-6">
-              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              <h2 className="mb-5 text-[15px] font-semibold text-ink">
                 Duplicate detection
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
@@ -614,7 +626,7 @@ export default function Reimbursements() {
                 {duplicates.map((d, i) => (
                   <li
                     key={i}
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control border border-warning/20 bg-warning-soft px-3.5 py-2.5 text-sm text-warning-strong"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-control border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning-strong"
                   >
                     <svg
                       className="h-4 w-4 shrink-0"
@@ -631,7 +643,9 @@ export default function Reimbursements() {
                       <path strokeLinecap="round" d="M10 8.5v3M10 14h.01" />
                     </svg>
                     <span className="font-medium">{d.a.vendor}</span>
-                    <span>{formatMoney(d.a.amount, d.a.currency)}</span>
+                    <span className="tabular-nums">
+                      {formatMoney(d.a.amount, d.a.currency)}
+                    </span>
                     <span className="text-warning/70">
                       on {formatDate(d.a.date)}
                     </span>
@@ -639,7 +653,9 @@ export default function Reimbursements() {
                       vs
                     </span>
                     <span className="font-medium">{d.b.vendor}</span>
-                    <span>{formatMoney(d.b.amount, d.b.currency)}</span>
+                    <span className="tabular-nums">
+                      {formatMoney(d.b.amount, d.b.currency)}
+                    </span>
                     <span className="text-warning/70">
                       on {formatDate(d.b.date)}
                     </span>
@@ -661,11 +677,11 @@ export default function Reimbursements() {
         }
       >
         {decision && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <p className="text-sm leading-relaxed text-ink-muted">
               {decision.action === "approve" ? "Approve" : "Reject"} the
               reimbursement of{" "}
-              <span className="font-medium text-ink">
+              <span className="font-medium text-ink tabular-nums">
                 {formatMoney(
                   decision.reimbursement.amount,
                   decision.reimbursement.currency,
@@ -687,7 +703,7 @@ export default function Reimbursements() {
               />
             </Field>
             {decisionError && <ErrorBanner message={decisionError} />}
-            <div className="flex justify-end gap-2 border-t border-border pt-4">
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
               <Button
                 type="button"
                 variant="secondary"
