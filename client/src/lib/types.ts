@@ -1,6 +1,7 @@
 export type Role = "REQUESTER" | "APPROVER" | "ADMIN";
 export type RequestType = "MATERIAL" | "SERVICE" | "TRAVEL" | "MISC";
-export type RequestStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "PAID";
+export type RequestStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "PAID" | "CANCELLED";
+export type ReceiptCategory = "FLIGHT" | "HOTEL" | "FOOD" | "LOCAL_TRANSPORT" | "OTHER";
 export type StepStatus = "PENDING" | "APPROVED" | "REJECTED" | "SKIPPED";
 export type ReimbStatus = "SUBMITTED" | "APPROVED" | "REJECTED" | "PAID";
 
@@ -35,6 +36,7 @@ export interface ApprovalStep {
   comment: string | null;
   decidedAt: string | null;
   approver: ApproverRef;
+  template: { id: string; name: string } | null;
 }
 
 export interface Receipt {
@@ -44,6 +46,9 @@ export interface Receipt {
   amount: number;
   currency: string;
   date: string;
+  category: ReceiptCategory;
+  reimbursementId: string | null;
+  requestId: string | null;
 }
 
 export interface Reimbursement {
@@ -81,6 +86,8 @@ export interface TravelRequest {
   travelers: number;
   estimatedCost: number | null;
   currency: string;
+  passportNumber: string | null;
+  visaRequired: boolean;
   reimbursements?: Reimbursement[];
 }
 
@@ -102,6 +109,7 @@ export interface PurchaseRequest {
   createdBy: UserSummary;
   approvalSteps: ApprovalStep[];
   travelRequest?: TravelRequest | null;
+  receipts?: Receipt[];
   myStepOrder?: number | null;
 }
 
@@ -140,6 +148,8 @@ export interface ApprovalTemplate {
   name: string;
   requestType: RequestType;
   isActive: boolean;
+  minAmountUsd: number | null;
+  maxAmountUsd: number | null;
   createdAt: string;
   steps: TemplateStep[];
 }
@@ -160,4 +170,44 @@ export interface ListParams {
   from?: string;
   to?: string;
   q?: string;
+}
+
+export interface ProjectBudget {
+  projectId: string;
+  name: string;
+  monthlyLimitUsd: number;
+  isActive: boolean;
+}
+
+export interface RateEntry {
+  currency: string;
+  rateToUsd: number;
+  updatedAt: string;
+}
+
+export interface DuplicateRequestWarning {
+  id: string;
+  title: string;
+  amount: number;
+  currency: string;
+  createdAt: string;
+  createdByName: string;
+}
+
+export interface SpendReportMonth {
+  month: string;
+  companyPaidUsd: number;
+  employeePaidUsd: number;
+}
+
+export interface SpendReport {
+  companyPaidUsd: number;
+  employeePaidUsd: number;
+  pendingUsd: number;
+  travel: {
+    estimatedUsd: number;
+    actualUsd: number;
+    variancePct: number | null;
+  };
+  months: SpendReportMonth[];
 }

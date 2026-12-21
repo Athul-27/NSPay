@@ -2,22 +2,28 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   approveRequest,
+  cancelRequest,
   errorMessage,
   formatDate,
   formatDateTime,
   formatMoney,
   getRequest,
   rejectRequest,
+  updateRequest,
   updateRequestStatus,
+  uploadRequestReceipts,
 } from "../lib/api";
-import type { PurchaseRequest } from "../lib/types";
+import type { PurchaseRequest, ReceiptCategory } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import {
+  Badge,
   Button,
   Card,
   ErrorBanner,
   Field,
+  Input,
   Modal,
+  Select,
   Skeleton,
   StatusBadge,
   Textarea,
@@ -27,6 +33,45 @@ import {
 import { useToast } from "../components/Toast";
 
 type Decision = "APPROVE" | "REJECT";
+
+const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
+const RECEIPT_CATEGORIES: ReceiptCategory[] = [
+  "FLIGHT",
+  "HOTEL",
+  "FOOD",
+  "LOCAL_TRANSPORT",
+  "OTHER",
+];
+
+interface EditForm {
+  title: string;
+  description: string;
+  amount: string;
+  currency: string;
+  quantity: string;
+  deadline: string;
+  projectId: string;
+}
+
+interface ReceiptRow {
+  vendor: string;
+  amount: string;
+  currency: string;
+  date: string;
+  category: ReceiptCategory;
+  file: File | null;
+}
+
+function emptyReceiptRow(): ReceiptRow {
+  return {
+    vendor: "",
+    amount: "",
+    currency: "USD",
+    date: "",
+    category: "OTHER",
+    file: null,
+  };
+}
 
 function RequestIcon() {
   return (
@@ -108,6 +153,25 @@ export default function RequestDetail() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [recorded, setRecorded] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState<EditForm>({
+    title: "",
+    description: "",
+    amount: "",
+    currency: "USD",
+    quantity: "",
+    deadline: "",
+    projectId: "",
+  });
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [receiptsOpen, setReceiptsOpen] = useState(false);
+  const [receiptRows, setReceiptRows] = useState<ReceiptRow[]>([]);
+  const [receiptsError, setReceiptsError] = useState<string | null>(null);
+  const [receiptsBusy, setReceiptsBusy] = useState(false);
+  const [uploadWarnings, setUploadWarnings] = useState<string[]>([]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -182,6 +246,152 @@ export default function RequestDetail() {
     }
   }
 
+  function openEdit() {
+    if (!request) return;
+    setEditForm({
+      title: request.title,
+      description: request.description,
+      amount: String(request.amount),
+      currency: request.currency,
+      quantity: request.quantity != null ? String(request.quantity) : "",
+      deadline: request.deadline ? request.deadline.slice(0, 10) : "",
+      projectId: request.projectId ?? "",
+    });
+    setEditError(null);
+    setEditOpen(true);
+  }
+
+  async function saveEdit() {
+    if (!request) return;
+    if (editForm.title.trim() === "") {
+      setEditError("Title is required");
+      return;
+    }
+    const amount = Number(editForm.amount);
+    if (editForm.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) {
+      setEditError("Enter a valid amount");
+      return;
+    }
+    const quantity = editForm.quantity.trim() === "" ? null : Number(editForm.quantity);
+    if (quantity !== null && (!Number.isFinite(quantity) || quantity <= 0)) {
+      setEditError("Quantity must be a positive number");
+      return;
+    }
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      await updateRequest(request.id, {
+        title: editForm.title.trim(),
+        description: editForm.description.trim(),
+        amount,
+        currency: editForm.currency,
+        quantity,
+        deadline: editForm.deadline.trim() === "" ? null : editForm.deadline.trim(),
+        projectId: editForm.projectId.trim() === "" ? null : editForm.projectId.trim(),
+      });
+      setEditOpen(false);
+      toast.success("Request updated");
+      await load(true);
+    } catch (e) {
+      setEditError(errorMessage(e));
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function confirmCancel() {
+    if (!request) return;
+    setCancelBusy(true);
+    try {
+      await cancelRequest(request.id);
+      setCancelOpen(false);
+      toast.success("Request cancelled");
+      await load(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setCancelBusy(false);
+    }
+  }
+
+  function openReceipts() {
+    setReceiptRows([emptyReceiptRow()]);
+    setReceiptsError(null);
+    setUploadWarnings([]);
+    setReceiptsOpen(true);
+  }
+
+  function updateReceiptRow(index: number, patch: Partial<ReceiptRow>) {
+    setReceiptRows((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row))
+    );
+  }
+
+  function addReceiptRow() {
+    setReceiptRows((rows) =>
+      rows.length >= 5 ? rows : [...rows, emptyReceiptRow()]
+    );
+  }
+
+  function removeReceiptRow(index: number) {
+    setReceiptRows((rows) => rows.filter((_, i) => i !== index));
+  }
+
+  async function submitReceipts() {
+    if (!request) return;
+    for (const row of receiptRows) {
+      if (row.vendor.trim() === "" || row.date === "" || row.file === null) {
+        setReceiptsError("Each receipt needs a vendor, date and file");
+        return;
+      }
+      const amount = Number(row.amount);
+      if (row.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) {
+        setReceiptsError("Each receipt needs a valid amount");
+        return;
+      }
+    }
+    setReceiptsBusy(true);
+    setReceiptsError(null);
+    try {
+      const res = await uploadRequestReceipts(
+        request.id,
+        receiptRows.map((row) => ({
+          vendor: row.vendor.trim(),
+          amount: Number(row.amount),
+          currency: row.currency,
+          date: row.date,
+          category: row.category,
+        })),
+        receiptRows.map((row) => row.file as File)
+      );
+      setUploadWarnings(
+        res.duplicateWarnings.map((warning) => {
+          const match = receiptRows.find(
+            (row) => row.vendor.trim() === warning.vendor && row.date === warning.date
+          );
+          const currency = match?.currency ?? "USD";
+          const scopeLabel =
+            warning.scope === "reimbursement" ? "a reimbursement" : "this request";
+          return `Possible duplicate: ${warning.vendor} — ${formatMoney(
+            warning.amount,
+            currency
+          )} on ${formatDate(warning.date)} already exists in ${scopeLabel}.`;
+        })
+      );
+      toast.success(
+        res.receipts.length === 1
+          ? "Receipt uploaded"
+          : `${res.receipts.length} receipts uploaded`
+      );
+      await load(true);
+      if (res.duplicateWarnings.length === 0) setReceiptsOpen(false);
+    } catch (e) {
+      setReceiptsError(errorMessage(e));
+    } finally {
+      setReceiptsBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -231,10 +441,21 @@ export default function RequestDetail() {
   const isAdmin = user?.role === "ADMIN";
   const canSubmit = isOwner && request.status === "DRAFT";
   const canMarkPaid = isAdmin && request.status === "APPROVED";
+  const canEdit =
+    isOwner &&
+    (request.status === "DRAFT" ||
+      (request.status === "PENDING" &&
+        request.approvalSteps.every((s) => s.status === "PENDING")));
+  const canCancel =
+    (isOwner || isAdmin) &&
+    (request.status === "DRAFT" || request.status === "PENDING");
+  const canUploadReceipts = isOwner || isAdmin;
   const orderedSteps = [...request.approvalSteps].sort(
     (a, b) => a.stepOrder - b.stepOrder
   );
+  const templateRef = orderedSteps[0]?.template ?? null;
   const travel = request.travelRequest;
+  const receipts = request.receipts ?? [];
 
   return (
     <div className="space-y-6">
@@ -361,6 +582,22 @@ export default function RequestDetail() {
                   : "—"}
               </dd>
             </div>
+            {!travel.domestic && (
+              <>
+                <div>
+                  <dt className="text-xs text-ink-faint">Passport</dt>
+                  <dd className="mt-1 text-sm text-ink">
+                    {travel.passportNumber ?? "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-faint">Visa</dt>
+                  <dd className="mt-1 text-sm text-ink">
+                    {travel.visaRequired ? "Required" : "Not required"}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
           {travel.reimbursements && travel.reimbursements.length > 0 && (
             <div className="mt-5 border-t border-border pt-4">
@@ -392,9 +629,60 @@ export default function RequestDetail() {
       )}
 
       <Card className="p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[15px] font-semibold text-ink">Receipts</h2>
+          {canUploadReceipts && (
+            <Button variant="secondary" onClick={openReceipts}>
+              Upload receipts
+            </Button>
+          )}
+        </div>
+        {uploadWarnings.length > 0 && (
+          <div className="mb-4 space-y-2">
+            {uploadWarnings.map((message) => (
+              <WarningBanner key={message} message={message} />
+            ))}
+          </div>
+        )}
+        {receipts.length === 0 ? (
+          <p className="text-sm text-ink-muted">No receipts uploaded yet.</p>
+        ) : (
+          <ul className="space-y-2.5">
+            {receipts.map((receipt) => (
+              <li
+                key={receipt.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-sunken px-3.5 py-3"
+              >
+                <div className="min-w-0">
+                  <a
+                    href={`/uploads/${receipt.filePath}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-medium text-accent-strong hover:underline"
+                  >
+                    {receipt.vendor}
+                  </a>
+                  <p className="mt-0.5 text-xs text-ink-faint">
+                    {formatDate(receipt.date)} ·{" "}
+                    {formatMoney(receipt.amount, receipt.currency)}
+                  </p>
+                </div>
+                <Badge value={receipt.category} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="p-6">
         <h2 className="mb-5 text-[15px] font-semibold text-ink">
           Approval chain
         </h2>
+        {templateRef && (
+          <p className="-mt-4 mb-5 text-xs text-ink-faint">
+            Routed via: {templateRef.name} — {orderedSteps.length}-step chain
+          </p>
+        )}
         {request.status === "DRAFT" && orderedSteps.length === 0 ? (
           <p className="text-sm text-ink-muted">
             Draft — not yet submitted for approval
@@ -455,15 +743,29 @@ export default function RequestDetail() {
         </p>
       )}
 
-      {(canSubmit || canMarkPaid) && (
+      {(canEdit || canSubmit || canCancel || canMarkPaid) && (
         <Card className="p-6">
           <div className="flex flex-wrap gap-3">
+            {canEdit && (
+              <Button variant="secondary" onClick={openEdit}>
+                Edit
+              </Button>
+            )}
             {canSubmit && (
               <Button
                 onClick={() => void changeStatus("SUBMITTED")}
                 disabled={statusBusy}
               >
                 {statusBusy ? "Submitting…" : "Submit for approval"}
+              </Button>
+            )}
+            {canCancel && (
+              <Button
+                variant="danger"
+                onClick={() => setCancelOpen(true)}
+                disabled={statusBusy}
+              >
+                Cancel request
               </Button>
             )}
             {canMarkPaid && (
@@ -503,6 +805,238 @@ export default function RequestDetail() {
               disabled={acting}
             >
               {acting ? "Saving…" : "Confirm"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit request">
+        <div className="space-y-4">
+          <Field label="Title">
+            <Input
+              value={editForm.title}
+              onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
+            />
+          </Field>
+          <Field label="Description">
+            <Textarea
+              rows={3}
+              value={editForm.description}
+              onChange={(e) =>
+                setEditForm((f) => ({ ...f, description: e.target.value }))
+              }
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Amount">
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editForm.amount}
+                onChange={(e) => setEditForm((f) => ({ ...f, amount: e.target.value }))}
+              />
+            </Field>
+            <Field label="Currency">
+              <Select
+                value={editForm.currency}
+                onChange={(e) => setEditForm((f) => ({ ...f, currency: e.target.value }))}
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Quantity">
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                value={editForm.quantity}
+                onChange={(e) => setEditForm((f) => ({ ...f, quantity: e.target.value }))}
+              />
+            </Field>
+            <Field label="Deadline">
+              <Input
+                type="date"
+                value={editForm.deadline}
+                onChange={(e) => setEditForm((f) => ({ ...f, deadline: e.target.value }))}
+              />
+            </Field>
+          </div>
+          <Field label="Project ID" hint="Optional project code for cost rollups">
+            <Input
+              value={editForm.projectId}
+              onChange={(e) => setEditForm((f) => ({ ...f, projectId: e.target.value }))}
+            />
+          </Field>
+          {editError && <ErrorBanner message={editError} />}
+          <div className="flex justify-end gap-3 border-t border-border pt-4">
+            <Button
+              variant="secondary"
+              onClick={() => setEditOpen(false)}
+              disabled={editBusy}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void saveEdit()} disabled={editBusy}>
+              {editBusy ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Cancel request"
+      >
+        <div className="space-y-5">
+          <p className="text-sm text-ink-muted">
+            This will cancel the request
+            {request.status === "PENDING"
+              ? " and stop the pending approval chain"
+              : ""}
+            . This action cannot be undone.
+          </p>
+          <div className="flex justify-end gap-3 border-t border-border pt-4">
+            <Button
+              variant="secondary"
+              onClick={() => setCancelOpen(false)}
+              disabled={cancelBusy}
+            >
+              Keep request
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => void confirmCancel()}
+              disabled={cancelBusy}
+            >
+              {cancelBusy ? "Cancelling…" : "Cancel request"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={receiptsOpen}
+        onClose={() => setReceiptsOpen(false)}
+        title="Upload receipts"
+      >
+        <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+          {receiptRows.map((row, index) => (
+            <div
+              key={index}
+              className="space-y-3 rounded-control border border-border bg-surface-sunken p-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                  Receipt {index + 1}
+                </span>
+                {receiptRows.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeReceiptRow(index)}
+                    className="text-xs font-medium text-danger hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Vendor">
+                  <Input
+                    value={row.vendor}
+                    placeholder="Vendor name"
+                    onChange={(e) =>
+                      updateReceiptRow(index, { vendor: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Amount">
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={row.amount}
+                    placeholder="0.00"
+                    onChange={(e) =>
+                      updateReceiptRow(index, { amount: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Currency">
+                  <Select
+                    value={row.currency}
+                    onChange={(e) =>
+                      updateReceiptRow(index, { currency: e.target.value })
+                    }
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Date">
+                  <Input
+                    type="date"
+                    value={row.date}
+                    onChange={(e) =>
+                      updateReceiptRow(index, { date: e.target.value })
+                    }
+                  />
+                </Field>
+              </div>
+              <Field label="Category">
+                <Select
+                  value={row.category}
+                  onChange={(e) =>
+                    updateReceiptRow(index, {
+                      category: e.target.value as ReceiptCategory,
+                    })
+                  }
+                >
+                  {RECEIPT_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c.replace(/_/g, " ")}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="File" hint="PDF, JPEG, PNG or WebP, max 10 MB">
+                <Input
+                  type="file"
+                  accept=".pdf,image/*"
+                  onChange={(e) =>
+                    updateReceiptRow(index, { file: e.target.files?.[0] ?? null })
+                  }
+                />
+              </Field>
+            </div>
+          ))}
+          {receiptRows.length < 5 && (
+            <Button variant="secondary" onClick={addReceiptRow}>
+              Add another receipt
+            </Button>
+          )}
+          {receiptsError && <ErrorBanner message={receiptsError} />}
+          <div className="flex justify-end gap-3 border-t border-border pt-4">
+            <Button
+              variant="secondary"
+              onClick={() => setReceiptsOpen(false)}
+              disabled={receiptsBusy}
+            >
+              Close
+            </Button>
+            <Button
+              onClick={() => void submitReceipts()}
+              disabled={receiptsBusy || receiptRows.length === 0}
+            >
+              {receiptsBusy ? "Uploading…" : "Upload"}
             </Button>
           </div>
         </div>

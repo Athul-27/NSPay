@@ -27,7 +27,7 @@ import {
 } from "../components/ui";
 
 const TYPES: RequestType[] = ["MATERIAL", "SERVICE", "TRAVEL", "MISC"];
-const STATUSES: RequestStatus[] = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID"];
+const STATUSES: RequestStatus[] = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID", "CANCELLED"];
 const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
 const DEPARTMENTS = ["Engineering", "Sales", "Marketing", "Finance", "HR", "Operations"];
 

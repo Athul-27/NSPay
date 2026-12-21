@@ -52,6 +52,8 @@ interface FormState {
   origin: string;
   destination: string;
   domestic: boolean;
+  passportNumber: string;
+  visaRequired: boolean;
   departDate: string;
   returnDate: string;
   travelers: string;
@@ -76,6 +78,8 @@ export default function Travel() {
     origin: "",
     destination: "",
     domestic: false,
+    passportNumber: "",
+    visaRequired: false,
     departDate: "",
     returnDate: "",
     travelers: "1",
@@ -118,6 +122,10 @@ export default function Travel() {
       setSubmitError("Origin and destination are required.");
       return;
     }
+    if (!form.domestic && form.passportNumber.trim() === "") {
+      setSubmitError("Passport number is required for international trips.");
+      return;
+    }
     if (!form.departDate || !form.returnDate) {
       setSubmitError("Departure and return dates are required.");
       return;
@@ -140,6 +148,12 @@ export default function Travel() {
         origin: form.origin.trim(),
         destination: form.destination.trim(),
         domestic: form.domestic,
+        ...(form.domestic
+          ? {}
+          : {
+              passportNumber: form.passportNumber.trim(),
+              visaRequired: form.visaRequired,
+            }),
         departDate: form.departDate,
         returnDate: form.returnDate,
         travelers,
@@ -155,6 +169,8 @@ export default function Travel() {
         origin: "",
         destination: "",
         domestic: false,
+        passportNumber: "",
+        visaRequired: false,
         departDate: "",
         returnDate: "",
         travelers: "1",
@@ -257,11 +273,41 @@ export default function Travel() {
               <input
                 type="checkbox"
                 checked={form.domestic}
-                onChange={(e) => set("domestic", e.target.checked)}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    domestic: e.target.checked,
+                    passportNumber: e.target.checked ? "" : f.passportNumber,
+                    visaRequired: e.target.checked ? false : f.visaRequired,
+                  }))
+                }
                 className="h-4 w-4 shrink-0 accent-accent"
               />
               Domestic trip
             </label>
+            {!form.domestic && (
+              <>
+                <Field label="Passport number">
+                  <Input
+                    value={form.passportNumber}
+                    onChange={(e) => set("passportNumber", e.target.value)}
+                    placeholder="e.g. X1234567"
+                  />
+                </Field>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    id="travel-visa-required"
+                    type="checkbox"
+                    checked={form.visaRequired}
+                    onChange={(e) => set("visaRequired", e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-accent"
+                  />
+                  <label htmlFor="travel-visa-required" className="text-sm text-ink">
+                    Visa required
+                  </label>
+                </div>
+              </>
+            )}
             <div className="grid grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Depart date">
                 <Input
@@ -389,6 +435,11 @@ export default function Travel() {
                                 {t.origin} → {t.destination} ·{" "}
                                 {t.domestic ? "Domestic" : "International"}
                               </p>
+                            )}
+                            {t && t.visaRequired && (
+                              <span className="mt-1.5 inline-flex items-center rounded-pill bg-warning-soft px-2.5 py-1 text-[11px] font-medium text-warning-strong">
+                                Visa required
+                              </span>
                             )}
                             {t && t.reimbursements && t.reimbursements.length > 0 && (
                               <p className="mt-1 text-xs text-ink-faint">

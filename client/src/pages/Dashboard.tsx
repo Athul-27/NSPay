@@ -5,11 +5,16 @@ import {
   errorMessage,
   formatDate,
   formatMoney,
+  getReport,
   getRollup,
   listRequests,
 } from "../lib/api";
 import type { RollupResponse } from "../lib/api";
-import type { PurchaseRequest, RequestStatus } from "../lib/types";
+import type {
+  PurchaseRequest,
+  RequestStatus,
+  SpendReport,
+} from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import {
   Button,
@@ -70,6 +75,21 @@ function ClockIcon() {
     >
       <circle cx="10" cy="10" r="7.25" />
       <path strokeLinecap="round" strokeLinejoin="round" d="M10 6.5V10l2.5 1.5" />
+    </svg>
+  );
+}
+
+function PaidIcon() {
+  return (
+    <svg
+      className="h-4.5 w-4.5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+    >
+      <rect x="2.75" y="4.75" width="14.5" height="10.5" rx="2" />
+      <path strokeLinecap="round" d="M2.75 8.25h14.5M6 12h3" />
     </svg>
   );
 }
@@ -292,6 +312,136 @@ function MonthlySpendChart({
   );
 }
 
+function MonthlySplitChart({
+  data,
+}: {
+  data: { month: string; companyPaidUsd: number; employeePaidUsd: number }[];
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const max = Math.max(
+    ...data.map((entry) =>
+      Math.max(entry.companyPaidUsd, entry.employeePaidUsd),
+    ),
+  );
+  const width = 640;
+  const height = 240;
+  const padX = 6;
+  const padTop = 28;
+  const padBottom = 24;
+  const plotWidth = width - padX * 2;
+  const plotHeight = height - padTop - padBottom;
+  const baseline = height - padBottom;
+  const slot = plotWidth / data.length;
+  const barWidth = Math.min(slot * 0.28, 26);
+  const gap = 4;
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-4 block h-auto w-full"
+      role="img"
+      aria-label="Monthly company versus employee paid spend"
+    >
+      <line
+        x1={padX}
+        y1={baseline}
+        x2={width - padX}
+        y2={baseline}
+        className="stroke-border"
+        strokeWidth={1}
+      />
+      {data.map((entry, index) => {
+        const companyHeight =
+          max > 0 ? (entry.companyPaidUsd / max) * plotHeight : 0;
+        const employeeHeight =
+          max > 0 ? (entry.employeePaidUsd / max) * plotHeight : 0;
+        const groupWidth = barWidth * 2 + gap;
+        const groupX = padX + slot * index + (slot - groupWidth) / 2;
+        const companyX = groupX;
+        const employeeX = groupX + barWidth + gap;
+        const isHovered = hovered === entry.month;
+        return (
+          <g
+            key={entry.month}
+            onMouseEnter={() => setHovered(entry.month)}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <rect
+              x={padX + slot * index}
+              y={0}
+              width={slot}
+              height={height}
+              fill="transparent"
+            />
+            <path
+              d={barPath(
+                companyX,
+                baseline - companyHeight,
+                barWidth,
+                companyHeight,
+                4,
+              )}
+              className={isHovered ? "fill-accent-strong" : "fill-accent"}
+            >
+              <title>{`${monthLabel(entry.month)} company paid: ${formatMoney(
+                entry.companyPaidUsd,
+                "USD",
+              )}`}</title>
+            </path>
+            <path
+              d={barPath(
+                employeeX,
+                baseline - employeeHeight,
+                barWidth,
+                employeeHeight,
+                4,
+              )}
+              className={isHovered ? "fill-info-strong" : "fill-info"}
+            >
+              <title>{`${monthLabel(entry.month)} employee paid: ${formatMoney(
+                entry.employeePaidUsd,
+                "USD",
+              )}`}</title>
+            </path>
+            <text
+              x={padX + slot * index + slot / 2}
+              y={baseline + 16}
+              textAnchor="middle"
+              fontSize={11}
+              className="fill-ink-faint"
+            >
+              {monthLabel(entry.month)}
+            </text>
+            {isHovered && (
+              <>
+                <text
+                  x={companyX + barWidth / 2}
+                  y={baseline - companyHeight - 8}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={600}
+                  className="fill-accent-strong"
+                >
+                  {formatCompact(entry.companyPaidUsd)}
+                </text>
+                <text
+                  x={employeeX + barWidth / 2}
+                  y={baseline - employeeHeight - 8}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={600}
+                  className="fill-info-strong"
+                >
+                  {formatCompact(entry.employeePaidUsd)}
+                </text>
+              </>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 interface DeptRow {
   department: string;
   value: number;
@@ -389,12 +539,14 @@ function StatCard({
   valueClass,
   chipClass,
   icon,
+  format,
 }: {
   label: string;
   value: number;
   valueClass: string;
   chipClass: string;
   icon: ReactNode;
+  format?: (value: number) => string;
 }) {
   const animated = useCountUp(value);
   return (
@@ -412,7 +564,7 @@ function StatCard({
       <p
         className={`mt-3 text-[28px] font-semibold tracking-[-0.02em] tabular-nums ${valueClass}`}
       >
-        {Math.round(animated)}
+        {format ? format(Math.round(animated)) : Math.round(animated)}
       </p>
     </Card>
   );
@@ -483,6 +635,7 @@ const STATUS_OPTIONS: RequestStatus[] = [
   "APPROVED",
   "REJECTED",
   "PAID",
+  "CANCELLED",
 ];
 
 const RANGE_OPTIONS = [
@@ -503,6 +656,9 @@ export default function Dashboard() {
   const [rollup, setRollup] = useState<RollupResponse | null>(null);
   const [rollupLoading, setRollupLoading] = useState(true);
   const [rollupError, setRollupError] = useState<string | null>(null);
+  const [report, setReport] = useState<SpendReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(true);
+  const [reportError, setReportError] = useState<string | null>(null);
   const [department, setDepartment] = useState("");
   const [status, setStatus] = useState<RequestStatus | "">("");
   const [range, setRange] = useState<RangeKey>("all");
@@ -596,6 +752,29 @@ export default function Dashboard() {
     };
   }, [department, project, status, rangeStart]);
 
+  useEffect(() => {
+    let active = true;
+    setReportLoading(true);
+    setReportError(null);
+    getReport({
+      department: department || undefined,
+      projectId: project || undefined,
+      from: rangeStart ? rangeStart.toISOString() : undefined,
+    })
+      .then((res) => {
+        if (active) setReport(res);
+      })
+      .catch((e) => {
+        if (active) setReportError(errorMessage(e));
+      })
+      .finally(() => {
+        if (active) setReportLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [department, project, rangeStart]);
+
   const countBy = (target: RequestStatus) =>
     filtered.filter((r) => r.status === target).length;
   const recent = [...filtered]
@@ -613,6 +792,16 @@ export default function Dashboard() {
   );
   const deptStats = useMemo(() => buildDeptStats(filtered), [filtered]);
   const currentMonthAnimated = useCountUp(rollup?.currentMonthUsd ?? 0);
+  const reportMonthMax = useMemo(
+    () =>
+      report
+        ? report.months.reduce(
+            (max, m) => Math.max(max, m.companyPaidUsd, m.employeePaidUsd),
+            0,
+          )
+        : 0,
+    [report],
+  );
 
   return (
     <div className="space-y-6">
@@ -954,6 +1143,98 @@ export default function Dashboard() {
                     </li>
                   ))}
                 </ul>
+              )}
+            </>
+          ) : null}
+        </Card>
+      </div>
+
+      <div className="animate-fade-up" style={{ animationDelay: "600ms" }}>
+        <Card className="p-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+              <ChartIcon />
+            </div>
+            <h2 className="text-[15px] font-semibold text-ink">
+              Spend report
+            </h2>
+          </div>
+          {reportLoading ? (
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-28 w-full rounded-control" />
+              ))}
+            </div>
+          ) : reportError ? (
+            <div className="mt-4">
+              <ErrorBanner message={reportError} />
+            </div>
+          ) : report ? (
+            <>
+              <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                <StatCard
+                  label="Company paid"
+                  value={report.companyPaidUsd}
+                  valueClass="text-accent-strong"
+                  chipClass="bg-accent-soft text-accent-strong"
+                  icon={<TotalIcon />}
+                  format={(v) => formatMoney(v, "USD")}
+                />
+                <StatCard
+                  label="Employee paid"
+                  value={report.employeePaidUsd}
+                  valueClass="text-info"
+                  chipClass="bg-info-soft text-info-strong"
+                  icon={<PaidIcon />}
+                  format={(v) => formatMoney(v, "USD")}
+                />
+                <StatCard
+                  label="Pending"
+                  value={report.pendingUsd}
+                  valueClass="text-warning"
+                  chipClass="bg-warning-soft text-warning-strong"
+                  icon={<ClockIcon />}
+                  format={(v) => formatMoney(v, "USD")}
+                />
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border border-border bg-surface-sunken px-4 py-3 text-sm">
+                <span className="font-medium text-ink">Travel</span>
+                <span className="text-ink-muted tabular-nums">
+                  Est {formatMoney(report.travel.estimatedUsd, "USD")}
+                </span>
+                <span className="text-ink-faint">·</span>
+                <span className="text-ink-muted tabular-nums">
+                  Actual {formatMoney(report.travel.actualUsd, "USD")}
+                </span>
+                {report.travel.variancePct !== null && (
+                  <span
+                    className={`inline-flex items-center rounded-pill px-2.5 py-1 text-xs font-medium ${
+                      report.travel.variancePct > 0
+                        ? "bg-danger-soft text-danger-strong"
+                        : "bg-success-soft text-success-strong"
+                    }`}
+                  >
+                    {report.travel.variancePct > 0 ? "+" : ""}
+                    {report.travel.variancePct}% vs estimate
+                  </span>
+                )}
+              </div>
+              {report.months.length === 0 || reportMonthMax <= 0 ? (
+                <NoDataBlock label="No spend report data yet" />
+              ) : (
+                <>
+                  <div className="mt-4 flex items-center gap-4 text-xs text-ink-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-accent" />
+                      Company
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm bg-info" />
+                      Employee
+                    </span>
+                  </div>
+                  <MonthlySplitChart data={report.months} />
+                </>
               )}
             </>
           ) : null}

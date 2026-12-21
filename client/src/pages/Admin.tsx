@@ -1,19 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   createPolicy,
+  createProject,
   createTemplate,
   deletePolicy,
+  deleteProject,
   errorMessage,
   formatMoney,
   formatDate,
+  listAdminProjects,
   listPolicies,
+  listRates,
   listTemplates,
   listUsers,
   setTemplateActive,
   setUserRole,
+  updateProject,
+  updateRate,
 } from "../lib/api";
-import type { AdminUser, ApprovalTemplate, BudgetPolicy, RequestType, Role } from "../lib/types";
+import type {
+  AdminUser,
+  ApprovalTemplate,
+  BudgetPolicy,
+  ProjectBudget,
+  RateEntry,
+  RequestType,
+  Role,
+} from "../lib/types";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../components/Toast";
 import {
   Button,
   Card,
@@ -26,13 +41,26 @@ import {
   TypeBadge,
 } from "../components/ui";
 
-type TabId = "users" | "templates" | "policies";
+type TabId = "users" | "templates" | "policies" | "projects" | "rates";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "users", label: "Users" },
   { id: "templates", label: "Approval templates" },
   { id: "policies", label: "Budget policies" },
+  { id: "projects", label: "Projects" },
+  { id: "rates", label: "Exchange rates" },
 ];
+
+function amountRangeLabel(t: ApprovalTemplate): string {
+  const min = t.minAmountUsd;
+  const max = t.maxAmountUsd;
+  if (min !== null && max !== null) {
+    return `${formatMoney(min, "USD")} – ${formatMoney(max, "USD")}`;
+  }
+  if (min !== null) return `≥ ${formatMoney(min, "USD")}`;
+  if (max !== null) return `≤ ${formatMoney(max, "USD")}`;
+  return "Any amount";
+}
 
 function AdminIcon() {
   return (
@@ -52,6 +80,7 @@ function AdminIcon() {
 
 export default function Admin() {
   const { user } = useAuth();
+  const toast = useToast();
   const [tab, setTab] = useState<TabId>("users");
 
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -60,11 +89,19 @@ export default function Admin() {
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [policies, setPolicies] = useState<BudgetPolicy[]>([]);
   const [policiesError, setPoliciesError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<ProjectBudget[]>([]);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [rates, setRates] = useState<RateEntry[]>([]);
+  const [ratesError, setRatesError] = useState<string | null>(null);
+  const [rateEdits, setRateEdits] = useState<Record<string, string>>({});
+  const [rateBusy, setRateBusy] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
 
   const [tplName, setTplName] = useState("");
   const [tplType, setTplType] = useState<RequestType>("MATERIAL");
   const [tplApprovers, setTplApprovers] = useState<string[]>([]);
+  const [tplMin, setTplMin] = useState("");
+  const [tplMax, setTplMax] = useState("");
   const [tplError, setTplError] = useState<string | null>(null);
   const [tplSaving, setTplSaving] = useState(false);
 
@@ -73,6 +110,15 @@ export default function Admin() {
   const [polLimit, setPolLimit] = useState("");
   const [polError, setPolError] = useState<string | null>(null);
   const [polSaving, setPolSaving] = useState(false);
+
+  const [projId, setProjId] = useState("");
+  const [projName, setProjName] = useState("");
+  const [projLimit, setProjLimit] = useState("");
+  const [projError, setProjError] = useState<string | null>(null);
+  const [projSaving, setProjSaving] = useState(false);
+  const [editingProject, setEditingProject] = useState<string | null>(null);
+  const [editProjName, setEditProjName] = useState("");
+  const [editProjLimit, setEditProjLimit] = useState("");
 
   const loadUsers = useCallback(async () => {
     try {
@@ -104,12 +150,41 @@ export default function Admin() {
     }
   }, []);
 
+  const loadProjects = useCallback(async () => {
+    try {
+      const res = await listAdminProjects();
+      setProjects(res.projects);
+      setProjectsError(null);
+    } catch (e) {
+      setProjectsError(errorMessage(e));
+    }
+  }, []);
+
+  const loadRates = useCallback(async () => {
+    try {
+      const res = await listRates();
+      setRates(res.rates);
+      setRatesError(null);
+      setRateEdits(
+        Object.fromEntries(res.rates.map((r) => [r.currency, String(r.rateToUsd)]))
+      );
+    } catch (e) {
+      setRatesError(errorMessage(e));
+    }
+  }, []);
+
   useEffect(() => {
     void (async () => {
-      await Promise.all([loadUsers(), loadTemplates(), loadPolicies()]);
+      await Promise.all([
+        loadUsers(),
+        loadTemplates(),
+        loadPolicies(),
+        loadProjects(),
+        loadRates(),
+      ]);
       setInitialLoading(false);
     })();
-  }, [loadUsers, loadTemplates, loadPolicies]);
+  }, [loadUsers, loadTemplates, loadPolicies, loadProjects, loadRates]);
 
   async function changeRole(u: AdminUser, role: string) {
     setUsersError(null);
@@ -141,12 +216,29 @@ export default function Admin() {
       setTplError("Select at least one approver.");
       return;
     }
+    const min = tplMin.trim() === "" ? null : Number(tplMin);
+    const max = tplMax.trim() === "" ? null : Number(tplMax);
+    if (min !== null && (!Number.isFinite(min) || min < 0)) {
+      setTplError("Min amount must be a number greater than or equal to 0.");
+      return;
+    }
+    if (max !== null && (!Number.isFinite(max) || max < 0)) {
+      setTplError("Max amount must be a number greater than or equal to 0.");
+      return;
+    }
+    if (min !== null && max !== null && min > max) {
+      setTplError("Min amount must be less than or equal to max amount.");
+      return;
+    }
     setTplSaving(true);
     try {
-      await createTemplate(tplName.trim(), tplType, tplApprovers);
+      await createTemplate(tplName.trim(), tplType, tplApprovers, min, max);
       setTplName("");
       setTplApprovers([]);
+      setTplMin("");
+      setTplMax("");
       await loadTemplates();
+      toast.success("Template created");
     } catch (e) {
       setTplError(errorMessage(e));
     } finally {
@@ -186,8 +278,107 @@ export default function Admin() {
     try {
       await deletePolicy(p.id);
       await loadPolicies();
+      toast.success("Policy deleted");
     } catch (e) {
       setPoliciesError(errorMessage(e));
+    }
+  }
+
+  async function submitProject() {
+    setProjError(null);
+    if (!projId.trim() || projId.trim().length < 2 || projId.trim().length > 60) {
+      setProjError("Project ID is required (2-60 characters).");
+      return;
+    }
+    if (!projName.trim()) {
+      setProjError("Project name is required.");
+      return;
+    }
+    const limit = Number(projLimit);
+    if (!projLimit.trim() || Number.isNaN(limit) || limit <= 0) {
+      setProjError("Monthly limit must be a positive number.");
+      return;
+    }
+    setProjSaving(true);
+    try {
+      await createProject(projId.trim(), projName.trim(), limit);
+      setProjId("");
+      setProjName("");
+      setProjLimit("");
+      await loadProjects();
+      toast.success("Project created");
+    } catch (e) {
+      setProjError(errorMessage(e));
+    } finally {
+      setProjSaving(false);
+    }
+  }
+
+  function startEditProject(p: ProjectBudget) {
+    setEditingProject(p.projectId);
+    setEditProjName(p.name);
+    setEditProjLimit(String(p.monthlyLimitUsd));
+    setProjectsError(null);
+  }
+
+  function cancelEditProject() {
+    setEditingProject(null);
+    setProjectsError(null);
+  }
+
+  async function saveEditProject(p: ProjectBudget) {
+    if (!editProjName.trim()) {
+      setProjectsError("Project name is required.");
+      return;
+    }
+    const limit = Number(editProjLimit);
+    if (!editProjLimit.trim() || Number.isNaN(limit) || limit <= 0) {
+      setProjectsError("Monthly limit must be a positive number.");
+      return;
+    }
+    setProjectsError(null);
+    try {
+      await updateProject(p.projectId, {
+        name: editProjName.trim(),
+        monthlyLimitUsd: limit,
+      });
+      setEditingProject(null);
+      await loadProjects();
+      toast.success("Project updated");
+    } catch (e) {
+      setProjectsError(errorMessage(e));
+    }
+  }
+
+  async function removeProject(p: ProjectBudget) {
+    if (!window.confirm(`Delete project ${p.name}?`)) return;
+    setProjectsError(null);
+    try {
+      await deleteProject(p.projectId);
+      await loadProjects();
+      toast.success("Project deleted");
+    } catch (e) {
+      setProjectsError(errorMessage(e));
+    }
+  }
+
+  async function saveRate(currency: string) {
+    const raw = rateEdits[currency] ?? "";
+    const rate = Number(raw);
+    if (!raw.trim() || !Number.isFinite(rate) || rate <= 0) {
+      setRatesError("Rate must be a positive number.");
+      return;
+    }
+    setRateBusy(currency);
+    setRatesError(null);
+    try {
+      await updateRate(currency, rate);
+      await loadRates();
+      toast.success(`${currency} rate updated`);
+    } catch (e) {
+      setRatesError(errorMessage(e));
+    } finally {
+      setRateBusy(null);
     }
   }
 
@@ -204,7 +395,7 @@ export default function Admin() {
             Admin
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Manage users, approval templates and budget policies
+            Manage users, approval templates, budget policies, projects and exchange rates
           </p>
         </div>
       </div>
@@ -302,6 +493,9 @@ export default function Admin() {
                     >
                       {t.isActive ? "Active" : "Inactive"}
                     </span>
+                    <span className="inline-flex items-center rounded-pill bg-surface-sunken px-2.5 py-1 text-xs font-medium text-ink-muted">
+                      {amountRangeLabel(t)}
+                    </span>
                   </div>
                   <Button
                     type="button"
@@ -358,6 +552,28 @@ export default function Admin() {
                   <option value="MISC">MISC</option>
                 </Select>
               </Field>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+                <Field label="Min amount (USD)" hint="Optional lower bound">
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={tplMin}
+                    onChange={(e) => setTplMin(e.target.value)}
+                    placeholder="Any"
+                  />
+                </Field>
+                <Field label="Max amount (USD)" hint="Optional upper bound">
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={tplMax}
+                    onChange={(e) => setTplMax(e.target.value)}
+                    placeholder="Any"
+                  />
+                </Field>
+              </div>
               <div>
                 <span className="mb-2.5 block text-[13px] font-medium text-ink-muted">
                   Approvers
@@ -403,6 +619,229 @@ export default function Admin() {
               >
                 {tplSaving ? "Creating…" : "Create template"}
               </Button>
+            </div>
+          </Card>
+        </div>
+      ) : tab === "projects" ? (
+        <div className="space-y-6">
+          {projectsError && <ErrorBanner message={projectsError} />}
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
+                    <th className="px-5 py-3 font-medium">Project ID</th>
+                    <th className="px-5 py-3 font-medium">Name</th>
+                    <th className="px-5 py-3 text-right font-medium">
+                      Monthly limit
+                    </th>
+                    <th className="px-5 py-3 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {projects.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="px-5 py-8 text-center text-sm text-ink-muted"
+                      >
+                        No projects yet.
+                      </td>
+                    </tr>
+                  )}
+                  {projects.map((p) =>
+                    editingProject === p.projectId ? (
+                      <tr key={p.projectId} className="bg-surface-sunken/40">
+                        <td className="px-5 py-4 font-mono text-xs text-ink-muted">
+                          {p.projectId}
+                        </td>
+                        <td className="px-5 py-3">
+                          <Input
+                            className="py-1.5"
+                            value={editProjName}
+                            onChange={(e) => setEditProjName(e.target.value)}
+                          />
+                        </td>
+                        <td className="px-5 py-3">
+                          <Input
+                            className="py-1.5"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={editProjLimit}
+                            onChange={(e) => setEditProjLimit(e.target.value)}
+                          />
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="px-3 py-1.5"
+                              onClick={() => void saveEditProject(p)}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="px-3 py-1.5"
+                              onClick={cancelEditProject}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr
+                        key={p.projectId}
+                        className="transition-colors hover:bg-surface-sunken/60"
+                      >
+                        <td className="px-5 py-4 font-mono text-xs text-ink-muted">
+                          {p.projectId}
+                        </td>
+                        <td className="px-5 py-4 font-medium text-ink">{p.name}</td>
+                        <td className="px-5 py-4 text-right font-medium text-ink tabular-nums">
+                          {formatMoney(p.monthlyLimitUsd, "USD")}
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="px-3 py-1.5"
+                              onClick={() => startEditProject(p)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="px-3 py-1.5 text-danger hover:bg-danger-soft"
+                              onClick={() => void removeProject(p)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+              New project
+            </h2>
+            <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+              <Field label="Project ID">
+                <Input
+                  value={projId}
+                  onChange={(e) => setProjId(e.target.value)}
+                  placeholder="e.g. PRJ-ATLAS"
+                />
+              </Field>
+              <Field label="Project name">
+                <Input
+                  value={projName}
+                  onChange={(e) => setProjName(e.target.value)}
+                  placeholder="e.g. Phoenix"
+                />
+              </Field>
+              <Field label="Monthly limit (USD)">
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={projLimit}
+                  onChange={(e) => setProjLimit(e.target.value)}
+                  placeholder="0.00"
+                />
+              </Field>
+            </div>
+            {projError && (
+              <div className="mt-3">
+                <ErrorBanner message={projError} />
+              </div>
+            )}
+            <Button
+              type="button"
+              className="mt-8"
+              disabled={projSaving}
+              onClick={() => void submitProject()}
+            >
+              {projSaving ? "Saving…" : "Create project"}
+            </Button>
+          </Card>
+        </div>
+      ) : tab === "rates" ? (
+        <div className="space-y-6">
+          {ratesError && <ErrorBanner message={ratesError} />}
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
+                    <th className="px-5 py-3 font-medium">Currency</th>
+                    <th className="px-5 py-3 font-medium">Rate to USD</th>
+                    <th className="px-5 py-3 font-medium">Updated</th>
+                    <th className="px-5 py-3 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {rates.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="px-5 py-8 text-center text-sm text-ink-muted"
+                      >
+                        No exchange rates configured.
+                      </td>
+                    </tr>
+                  )}
+                  {rates.map((r) => (
+                    <tr
+                      key={r.currency}
+                      className="transition-colors hover:bg-surface-sunken/60"
+                    >
+                      <td className="px-5 py-4 font-medium text-ink">{r.currency}</td>
+                      <td className="px-5 py-3">
+                        <Input
+                          className="w-44 py-1.5"
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={rateEdits[r.currency] ?? ""}
+                          onChange={(e) =>
+                            setRateEdits((prev) => ({
+                              ...prev,
+                              [r.currency]: e.target.value,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td className="px-5 py-4 text-ink-muted">
+                        {formatDate(r.updatedAt)}
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="px-3 py-1.5"
+                          disabled={rateBusy === r.currency}
+                          onClick={() => void saveRate(r.currency)}
+                        >
+                          {rateBusy === r.currency ? "Saving…" : "Save"}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </Card>
         </div>

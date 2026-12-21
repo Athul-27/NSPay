@@ -1,7 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { createRequest, errorMessage, intake } from "../lib/api";
-import type { IntakeResult, RequestType } from "../lib/types";
+import {
+  createRequest,
+  errorMessage,
+  formatDate,
+  formatMoney,
+  intake,
+  listProjects,
+} from "../lib/api";
+import type { ProjectOption } from "../lib/api";
+import type {
+  DuplicateRequestWarning,
+  IntakeResult,
+  RequestType,
+} from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
 import { Button, Card, ErrorBanner, Field, Input, Select, Textarea } from "../components/ui";
@@ -81,6 +93,25 @@ export default function NewRequest() {
   });
   const [saving, setSaving] = useState<"submit" | "draft" | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [dupWarning, setDupWarning] = useState<{
+    id: string;
+    warnings: DuplicateRequestWarning[];
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    listProjects()
+      .then((res) => {
+        if (active) setProjects(res.projects);
+      })
+      .catch(() => {
+        if (active) setProjects([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -175,7 +206,11 @@ export default function NewRequest() {
     try {
       const res = await createRequest(buildPayload());
       toast.success("Request submitted");
-      navigate(`/requests/${res.request.id}`);
+      if (res.duplicateWarnings && res.duplicateWarnings.length > 0) {
+        setDupWarning({ id: res.request.id, warnings: res.duplicateWarnings });
+      } else {
+        navigate(`/requests/${res.request.id}`);
+      }
     } catch (e) {
       const message = errorMessage(e);
       setSubmitError(message);
@@ -408,11 +443,59 @@ export default function NewRequest() {
                 value={form.projectId}
                 onChange={(e) => set("projectId", e.target.value)}
                 placeholder="e.g. PRJ-204"
+                list="project-options"
               />
+              <datalist id="project-options">
+                {projects.map((p) => (
+                  <option key={p.projectId} value={p.projectId}>
+                    {p.name}
+                  </option>
+                ))}
+              </datalist>
             </Field>
           </div>
 
           {submitError && <ErrorBanner message={submitError} />}
+
+          {dupWarning && (
+            <div className="rounded-control border border-warning/20 bg-warning-soft p-4">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-medium text-warning-strong">
+                  Possible duplicate request detected
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDupWarning(null)}
+                  aria-label="Dismiss duplicate warning"
+                  className="shrink-0 rounded-control p-1 text-warning-strong transition-colors hover:bg-warning/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warning"
+                >
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                  >
+                    <path strokeLinecap="round" d="m5.5 5.5 9 9m0-9-9 9" />
+                  </svg>
+                </button>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {dupWarning.warnings.map((w) => (
+                  <li key={w.id} className="text-sm text-warning-strong">
+                    "{w.title}" — {formatMoney(w.amount, w.currency)} by{" "}
+                    {w.createdByName}, {formatDate(w.createdAt)}
+                  </li>
+                ))}
+              </ul>
+              <Link
+                to={`/requests/${dupWarning.id}`}
+                className="mt-3 inline-block text-sm font-medium text-warning-strong underline underline-offset-2 hover:text-warning-strong/80"
+              >
+                View submitted request
+              </Link>
+            </div>
+          )}
 
           {form.type === "TRAVEL" ? (
             <div className="flex items-start gap-2.5 rounded-control border border-info/15 bg-info-soft px-4 py-3 text-sm text-info-strong">

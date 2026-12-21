@@ -3,14 +3,20 @@ import type {
   ApprovalTemplate,
   BudgetPolicy,
   DuplicatePair,
+  DuplicateRequestWarning,
   DuplicateWarning,
   IntakeResult,
   ListParams,
   Notification,
+  ProjectBudget,
   PurchaseRequest,
+  RateEntry,
+  Receipt,
+  ReceiptCategory,
   Reimbursement,
   RequestStatus,
   Role,
+  SpendReport,
   User,
 } from "./types";
 
@@ -146,8 +152,13 @@ export interface CreateRequestInput {
   status?: "DRAFT";
 }
 
-export function createRequest(body: CreateRequestInput): Promise<{ request: PurchaseRequest }> {
-  return request<{ request: PurchaseRequest }>("/api/requests", { body });
+export function createRequest(
+  body: CreateRequestInput
+): Promise<{ request: PurchaseRequest; duplicateWarnings?: DuplicateRequestWarning[] }> {
+  return request<{ request: PurchaseRequest; duplicateWarnings?: DuplicateRequestWarning[] }>(
+    "/api/requests",
+    { body }
+  );
 }
 
 export interface DecisionResponse {
@@ -178,6 +189,62 @@ export async function updateRequestStatus(
   });
 }
 
+export interface UpdateRequestInput {
+  title?: string;
+  description?: string;
+  amount?: number;
+  currency?: string;
+  quantity?: number | null;
+  deadline?: string | null;
+  projectId?: string | null;
+}
+
+export function updateRequest(
+  id: string,
+  body: UpdateRequestInput
+): Promise<{ request: PurchaseRequest }> {
+  return request<{ request: PurchaseRequest }>(`/api/requests/${id}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+export function cancelRequest(id: string): Promise<{ request: PurchaseRequest }> {
+  return request<{ request: PurchaseRequest }>(`/api/requests/${id}/cancel`, { body: {} });
+}
+
+export interface ReceiptUploadInput {
+  vendor: string;
+  amount: number;
+  currency: string;
+  date: string;
+  category: ReceiptCategory;
+}
+
+export interface ReceiptUploadWarning {
+  vendor: string;
+  amount: number;
+  date: string;
+  scope: "reimbursement" | "request";
+  scopeId: string;
+}
+
+export interface RequestReceiptUploadResponse {
+  receipts: Receipt[];
+  duplicateWarnings: ReceiptUploadWarning[];
+}
+
+export function uploadRequestReceipts(
+  id: string,
+  receipts: ReceiptUploadInput[],
+  files: File[]
+): Promise<RequestReceiptUploadResponse> {
+  const form = new FormData();
+  form.set("receipts", JSON.stringify(receipts));
+  for (const file of files) form.append("files", file);
+  return request<RequestReceiptUploadResponse>(`/api/requests/${id}/receipts`, { form });
+}
+
 export function pendingApprovals(): Promise<{ requests: PurchaseRequest[] }> {
   return request<{ requests: PurchaseRequest[] }>("/api/approvals/pending");
 }
@@ -195,14 +262,31 @@ export interface CreateTravelInput extends CreateRequestInput {
   returnDate: string;
   travelers: number;
   estimatedCost?: number;
+  passportNumber?: string | null;
+  visaRequired?: boolean;
 }
 
-export function createTravel(body: CreateTravelInput): Promise<{ request: PurchaseRequest }> {
-  return request<{ request: PurchaseRequest }>("/api/travel", { body });
+export function createTravel(
+  body: CreateTravelInput
+): Promise<{ request: PurchaseRequest; duplicateWarnings?: DuplicateRequestWarning[] }> {
+  return request<{ request: PurchaseRequest; duplicateWarnings?: DuplicateRequestWarning[] }>(
+    "/api/travel",
+    { body }
+  );
 }
 
 export function listTravel(): Promise<{ requests: PurchaseRequest[] }> {
   return request<{ requests: PurchaseRequest[] }>("/api/travel");
+}
+
+export interface ProjectOption {
+  projectId: string;
+  name: string;
+  monthlyLimitUsd: number;
+}
+
+export function listProjects(): Promise<{ projects: ProjectOption[] }> {
+  return request<{ projects: ProjectOption[] }>("/api/projects");
 }
 
 export function createReimbursement(form: FormData): Promise<{
@@ -272,6 +356,17 @@ export function getRollup(params?: RollupParams): Promise<RollupResponse> {
   return request<RollupResponse>(`/api/dashboard/rollup${toQuery(params)}`);
 }
 
+export interface ReportParams {
+  department?: string;
+  projectId?: string;
+  from?: string;
+  to?: string;
+}
+
+export function getReport(params?: ReportParams): Promise<SpendReport> {
+  return request<SpendReport>(`/api/dashboard/report${toQuery(params)}`);
+}
+
 export function listNotifications(
   limit = 50
 ): Promise<{ notifications: Notification[]; unreadCount: number }> {
@@ -313,10 +408,12 @@ export function listTemplates(): Promise<{ templates: ApprovalTemplate[] }> {
 export function createTemplate(
   name: string,
   requestType: "MATERIAL" | "SERVICE" | "TRAVEL" | "MISC",
-  approverIds: string[]
+  approverIds: string[],
+  minAmountUsd?: number | null,
+  maxAmountUsd?: number | null
 ): Promise<{ template: ApprovalTemplate }> {
   return request<{ template: ApprovalTemplate }>("/api/admin/templates", {
-    body: { name, requestType, approverIds },
+    body: { name, requestType, approverIds, minAmountUsd: minAmountUsd ?? null, maxAmountUsd: maxAmountUsd ?? null },
   });
 }
 
@@ -345,6 +442,45 @@ export function createPolicy(
 
 export function deletePolicy(id: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/api/admin/policies/${id}`, { method: "DELETE" });
+}
+
+export function listAdminProjects(): Promise<{ projects: ProjectBudget[] }> {
+  return request<{ projects: ProjectBudget[] }>("/api/admin/projects");
+}
+
+export function createProject(
+  projectId: string,
+  name: string,
+  monthlyLimitUsd: number
+): Promise<{ project: ProjectBudget }> {
+  return request<{ project: ProjectBudget }>("/api/admin/projects", {
+    body: { projectId, name, monthlyLimitUsd },
+  });
+}
+
+export function updateProject(
+  projectId: string,
+  body: { name: string; monthlyLimitUsd: number }
+): Promise<{ project: ProjectBudget }> {
+  return request<{ project: ProjectBudget }>(`/api/admin/projects/${projectId}`, {
+    method: "PUT",
+    body,
+  });
+}
+
+export function deleteProject(projectId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/admin/projects/${projectId}`, { method: "DELETE" });
+}
+
+export function listRates(): Promise<{ rates: RateEntry[] }> {
+  return request<{ rates: RateEntry[] }>("/api/admin/rates");
+}
+
+export function updateRate(currency: string, rateToUsd: number): Promise<{ rate: RateEntry }> {
+  return request<{ rate: RateEntry }>(`/api/admin/rates/${currency}`, {
+    method: "PUT",
+    body: { rateToUsd },
+  });
 }
 
 export function errorMessage(err: unknown): string {

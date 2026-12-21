@@ -14,10 +14,12 @@ import {
 import type {
   DuplicatePair,
   PurchaseRequest,
+  ReceiptCategory,
   Reimbursement,
 } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
 import {
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -44,11 +46,20 @@ const CURRENCIES = [
   "CAD",
 ];
 
+const RECEIPT_CATEGORIES: ReceiptCategory[] = [
+  "FLIGHT",
+  "HOTEL",
+  "FOOD",
+  "LOCAL_TRANSPORT",
+  "OTHER",
+];
+
 interface ReceiptRow {
   vendor: string;
   amount: string;
   currency: string;
   date: string;
+  category: ReceiptCategory;
   file: File | null;
 }
 
@@ -57,6 +68,7 @@ const EMPTY_RECEIPT: ReceiptRow = {
   amount: "",
   currency: "USD",
   date: "",
+  category: "OTHER",
   file: null,
 };
 
@@ -232,6 +244,7 @@ export default function Reimbursements() {
             amount: Number(r.amount),
             currency: r.currency,
             date: r.date,
+            category: r.category,
           })),
         ),
       );
@@ -439,6 +452,23 @@ export default function Reimbursements() {
                             }
                           />
                         </Field>
+                        <Field label="Category">
+                          <Select
+                            value={row.category}
+                            onChange={(e) =>
+                              updateReceipt(i, {
+                                category: e.target
+                                  .value as ReceiptCategory,
+                              })
+                            }
+                          >
+                            {RECEIPT_CATEGORIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c.replace(/_/g, " ").toLowerCase()}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
                       </div>
                       <div className="mt-5">
                         <Field label="File (PDF or image)">
@@ -581,7 +611,14 @@ export default function Reimbursements() {
                           {formatDate(r.submittedAt)}
                         </td>
                         <td className="px-5 py-4 text-ink-muted">
-                          {r.receipts.length}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="tabular-nums">
+                              {r.receipts.length}
+                            </span>
+                            {r.receipts.map((rc) => (
+                              <Badge key={rc.id} value={rc.category} />
+                            ))}
+                          </div>
                         </td>
                         {canDecide && (
                           <td className="px-5 py-4">
