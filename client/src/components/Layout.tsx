@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import * as api from "../lib/api";
 import type { Notification, Role } from "../lib/types";
+import { useTheme } from "../lib/theme";
 
 interface NavItem {
   to: string;
@@ -319,9 +320,16 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const items = NAV_ITEMS.filter((i) => user && i.roles.includes(user.role));
+  const { theme, toggle } = useTheme();
 
   return (
     <div className="min-h-screen bg-canvas">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Skip to content
+      </a>
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-center gap-2.5">
@@ -333,6 +341,44 @@ export default function Layout() {
             </span>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={
+                theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+              }
+              className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {theme === "dark" ? (
+                <svg
+                  className="h-[18px] w-[18px]"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.6}
+                >
+                  <circle cx="10" cy="10" r="3.25" />
+                  <path
+                    strokeLinecap="round"
+                    d="M10 2.75v1.5M10 15.75v1.5M2.75 10h1.5M15.75 10h1.5M4.9 4.9l1.05 1.05M14.05 14.05l1.05 1.05M15.1 4.9l-1.05 1.05M5.95 14.05l-1.05 1.05"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  className="h-[18px] w-[18px]"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.6}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M16.75 11.9A7 7 0 0 1 8.1 3.25a7 7 0 1 0 8.65 8.65Z"
+                  />
+                </svg>
+              )}
+            </button>
             <NotificationBell />
             <div className="hidden text-right sm:block">
               <p className="text-sm font-medium leading-tight text-ink">{user?.name}</p>
@@ -367,7 +413,7 @@ export default function Layout() {
             ))}
           </nav>
         </aside>
-        <main className="min-w-0 flex-1">
+        <main id="main-content" className="min-w-0 flex-1">
           <Outlet />
         </main>
       </div>

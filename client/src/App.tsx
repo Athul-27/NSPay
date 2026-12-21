@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import { ToastProvider } from "./components/Toast";
 import { Button, PageSpinner } from "./components/ui";
 import { useAuth } from "./context/AuthContext";
 import Admin from "./pages/Admin";
@@ -43,7 +44,8 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactElemen
 
 export default function App() {
   return (
-    <Routes>
+    <ToastProvider>
+      <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route
@@ -78,6 +80,7 @@ export default function App() {
         />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </ToastProvider>
   );
 }
