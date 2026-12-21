@@ -16,10 +16,30 @@ describe("buildReport", () => {
           { status: "CANCELLED", amountUsd: 777, createdAt: new Date("2026-12-05T00:00:00.000Z") },
         ],
         reimbursements: [
-          { status: "APPROVED", amountUsd: 40, submittedAt: new Date("2026-11-20T00:00:00.000Z") },
-          { status: "PAID", amountUsd: 10, submittedAt: new Date("2026-12-06T00:00:00.000Z") },
-          { status: "SUBMITTED", amountUsd: 999, submittedAt: new Date("2026-12-07T00:00:00.000Z") },
-          { status: "REJECTED", amountUsd: 888, submittedAt: new Date("2026-12-08T00:00:00.000Z") },
+          {
+            status: "PAID",
+            amountUsd: 10,
+            submittedAt: new Date("2026-12-06T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "APPROVED",
+            amountUsd: 40,
+            submittedAt: new Date("2026-11-20T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "SUBMITTED",
+            amountUsd: 999,
+            submittedAt: new Date("2026-12-07T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "REJECTED",
+            amountUsd: 888,
+            submittedAt: new Date("2026-12-08T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
         ],
         travel: [],
       },
@@ -27,7 +47,90 @@ describe("buildReport", () => {
     );
     expect(report.companyPaidUsd).toBe(100);
     expect(report.pendingUsd).toBe(75);
-    expect(report.employeePaidUsd).toBe(50);
+    expect(report.employeePaidUsd).toBe(10);
+    expect(report.approvedAwaitingUsd).toBe(40);
+  });
+
+  it("counts only PAID reimbursements toward employeePaidUsd and the monthly employee bucket", () => {
+    const report = buildReport(
+      {
+        requests: [],
+        reimbursements: [
+          {
+            status: "PAID",
+            amountUsd: 10,
+            submittedAt: new Date("2026-12-06T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "APPROVED",
+            amountUsd: 40,
+            submittedAt: new Date("2026-12-09T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "SUBMITTED",
+            amountUsd: 999,
+            submittedAt: new Date("2026-12-10T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "REJECTED",
+            amountUsd: 888,
+            submittedAt: new Date("2026-12-11T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+        ],
+        travel: [],
+      },
+      now
+    );
+    expect(report.employeePaidUsd).toBe(10);
+    expect(report.months).toEqual([{ month: "2026-12", companyPaidUsd: 0, employeePaidUsd: 10 }]);
+  });
+
+  it("sums APPROVED reimbursements into approvedAwaitingUsd", () => {
+    const report = buildReport(
+      {
+        requests: [],
+        reimbursements: [
+          {
+            status: "APPROVED",
+            amountUsd: 40,
+            submittedAt: new Date("2026-11-20T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "APPROVED",
+            amountUsd: 12.5,
+            submittedAt: new Date("2026-12-06T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "PAID",
+            amountUsd: 10,
+            submittedAt: new Date("2026-12-07T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "SUBMITTED",
+            amountUsd: 999,
+            submittedAt: new Date("2026-12-08T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+          {
+            status: "REJECTED",
+            amountUsd: 888,
+            submittedAt: new Date("2026-12-09T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+        ],
+        travel: [],
+      },
+      now
+    );
+    expect(report.approvedAwaitingUsd).toBe(52.5);
+    expect(report.employeePaidUsd).toBe(10);
   });
 
   it("buckets months ascending and only includes months with data", () => {
@@ -38,7 +141,12 @@ describe("buildReport", () => {
           { status: "PAID", amountUsd: 60, createdAt: new Date("2026-10-15T00:00:00.000Z") },
         ],
         reimbursements: [
-          { status: "APPROVED", amountUsd: 30, submittedAt: new Date("2026-11-20T00:00:00.000Z") },
+          {
+            status: "PAID",
+            amountUsd: 30,
+            submittedAt: new Date("2026-11-20T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
         ],
         travel: [],
       },
@@ -51,15 +159,53 @@ describe("buildReport", () => {
     ]);
   });
 
-  it("computes travel variance across rows with reimbursements", () => {
+  it("buckets reimbursements by travel request createdAt with submittedAt fallback", () => {
+    const report = buildReport(
+      {
+        requests: [],
+        reimbursements: [
+          {
+            status: "PAID",
+            amountUsd: 30,
+            submittedAt: new Date("2026-12-05T00:00:00.000Z"),
+            travelCreatedAt: new Date("2026-11-10T00:00:00.000Z"),
+          },
+          {
+            status: "PAID",
+            amountUsd: 20,
+            submittedAt: new Date("2026-10-15T00:00:00.000Z"),
+            travelCreatedAt: null,
+          },
+        ],
+        travel: [],
+      },
+      now
+    );
+    expect(report.employeePaidUsd).toBe(50);
+    expect(report.months).toEqual([
+      { month: "2026-10", companyPaidUsd: 0, employeePaidUsd: 20 },
+      { month: "2026-11", companyPaidUsd: 0, employeePaidUsd: 30 },
+    ]);
+  });
+
+  it("computes travel variance across rows with qualifying reimbursements", () => {
     const report = buildReport(
       {
         requests: [],
         reimbursements: [],
         travel: [
-          { estimatedCostUsd: 1000, reimbursementAmountsUsd: [600, 500] },
-          { estimatedCostUsd: null, reimbursementAmountsUsd: [200] },
-          { estimatedCostUsd: 500, reimbursementAmountsUsd: [] },
+          {
+            estimatedCostUsd: 1000,
+            reimbursements: [
+              { status: "APPROVED", amountUsd: 600 },
+              { status: "PAID", amountUsd: 500 },
+            ],
+          },
+          {
+            estimatedCostUsd: null,
+            reimbursements: [{ status: "APPROVED", amountUsd: 200 }],
+          },
+          { estimatedCostUsd: 500, reimbursements: [] },
         ],
       },
       now
@@ -69,14 +215,44 @@ describe("buildReport", () => {
     expect(report.travel.variancePct).toBe(30);
   });
 
+  it("excludes SUBMITTED and REJECTED reimbursements from travel variance", () => {
+    const report = buildReport(
+      {
+        requests: [],
+        reimbursements: [],
+        travel: [
+          {
+            estimatedCostUsd: 1000,
+            reimbursements: [
+              { status: "APPROVED", amountUsd: 400 },
+              { status: "SUBMITTED", amountUsd: 999 },
+              { status: "REJECTED", amountUsd: 888 },
+            ],
+          },
+          {
+            estimatedCostUsd: 700,
+            reimbursements: [{ status: "SUBMITTED", amountUsd: 300 }],
+          },
+        ],
+      },
+      now
+    );
+    expect(report.travel.estimatedUsd).toBe(1000);
+    expect(report.travel.actualUsd).toBe(400);
+    expect(report.travel.variancePct).toBe(-60);
+  });
+
   it("returns null variance when the estimate is zero", () => {
     const report = buildReport(
       {
         requests: [],
         reimbursements: [],
         travel: [
-          { estimatedCostUsd: 0, reimbursementAmountsUsd: [100] },
-          { estimatedCostUsd: null, reimbursementAmountsUsd: [] },
+          {
+            estimatedCostUsd: 0,
+            reimbursements: [{ status: "PAID", amountUsd: 100 }],
+          },
+          { estimatedCostUsd: null, reimbursements: [] },
         ],
       },
       now

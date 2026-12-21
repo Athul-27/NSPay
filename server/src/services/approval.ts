@@ -54,3 +54,47 @@ export function pickTemplate<T extends TemplateRangeLike>(
   });
   return sorted[0] ?? null;
 }
+
+function bandLowerBound(value: unknown): number {
+  if (value === null || value === undefined) return Number.NEGATIVE_INFINITY;
+  return Number(value);
+}
+
+function bandUpperBound(value: unknown): number {
+  if (value === null || value === undefined) return Number.POSITIVE_INFINITY;
+  return Number(value);
+}
+
+export function templateOverlapWarnings(
+  templates: Array<{
+    id: string;
+    name: string;
+    type: string;
+    minAmountUsd: unknown;
+    maxAmountUsd: unknown;
+    isActive: boolean;
+  }>
+): string[] {
+  const active = templates.filter((t) => t.isActive);
+  const pairs: Array<{ aId: string; bId: string; aName: string; bName: string }> = [];
+  for (const a of active) {
+    for (const b of active) {
+      if (a.id >= b.id || a.type !== b.type) continue;
+      const aMin = bandLowerBound(a.minAmountUsd);
+      const aMax = bandUpperBound(a.maxAmountUsd);
+      const bMin = bandLowerBound(b.minAmountUsd);
+      const bMax = bandUpperBound(b.maxAmountUsd);
+      if (aMin <= bMax && bMin <= aMax) {
+        pairs.push({ aId: a.id, bId: b.id, aName: a.name, bName: b.name });
+      }
+    }
+  }
+  pairs.sort((x, y) => {
+    if (x.aId !== y.aId) return x.aId < y.aId ? -1 : 1;
+    return x.bId < y.bId ? -1 : 1;
+  });
+  return pairs.map(
+    (p) =>
+      `${p.aName} and ${p.bName} have overlapping amount bands - pickTemplate takes the first match.`
+  );
+}

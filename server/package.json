@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:seed:demo": "tsx prisma/seed-demo.ts",
+    "db:backfill-usd": "tsx prisma/backfill-usd.ts",
     "db:studio": "prisma studio"
   },
   "prisma": {

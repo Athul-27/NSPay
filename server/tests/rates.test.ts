@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { Prisma } from "@prisma/client";
 
 vi.mock("../src/lib/prisma.js", () => ({
   prisma: {
@@ -16,6 +17,7 @@ import {
   fetchRates,
   toUsdAsync,
   invalidateRateCache,
+  snapshotUsd,
   RATES_TO_USD,
   SUPPORTED_CURRENCIES,
 } from "../src/lib/rates.js";
@@ -60,6 +62,23 @@ describe("toUsd and convert", () => {
 
   it("converts between currencies", () => {
     expect(convert(100, "USD", "EUR")).toBe(92.59);
+  });
+});
+
+describe("snapshotUsd", () => {
+  it("prefers the stored snapshot over live conversion", () => {
+    expect(snapshotUsd("45.6", 100, "INR", { INR: 0.012 })).toBe(45.6);
+    expect(snapshotUsd(77.77, 5000, "INR", { INR: 0.012 })).toBe(77.77);
+    expect(snapshotUsd(new Prisma.Decimal("12.34"), 10, "EUR", { EUR: 2 })).toBe(12.34);
+  });
+
+  it("falls back to live conversion when the snapshot is null", () => {
+    expect(snapshotUsd(null, 100, "INR", { INR: 0.012 })).toBe(1.2);
+    expect(snapshotUsd(null, 10, "EUR", { EUR: 2 })).toBe(20);
+  });
+
+  it("throws on unsupported currency when the snapshot is null", () => {
+    expect(() => snapshotUsd(null, 10, "XYZ", RATES_TO_USD)).toThrow("Unsupported currency: XYZ");
   });
 });
 

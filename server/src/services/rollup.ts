@@ -4,6 +4,7 @@ export interface RollupInput {
   projectId: string | null;
   amount: number;
   currency: string;
+  amountUsd?: number | null;
   status: string;
   createdAt: Date;
 }
@@ -40,7 +41,7 @@ export function buildRollup(
   for (const item of requests) {
     if (item.projectId === null) continue;
     if (EXCLUDED_STATUSES.has(item.status)) continue;
-    const usd = toUsdWithRates(item.amount, item.currency, rates);
+    const usd = item.amountUsd ?? toUsdWithRates(item.amount, item.currency, rates);
     const month = item.createdAt.toISOString().slice(0, 7);
     let entry = byProject.get(item.projectId);
     if (!entry) {

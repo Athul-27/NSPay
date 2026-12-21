@@ -1160,8 +1160,8 @@ export default function Dashboard() {
             </h2>
           </div>
           {reportLoading ? (
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              {[0, 1, 2].map((i) => (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
                 <Skeleton key={i} className="h-28 w-full rounded-control" />
               ))}
             </div>
@@ -1171,7 +1171,7 @@ export default function Dashboard() {
             </div>
           ) : report ? (
             <>
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="Company paid"
                   value={report.companyPaidUsd}
@@ -1186,6 +1186,14 @@ export default function Dashboard() {
                   valueClass="text-info"
                   chipClass="bg-info-soft text-info-strong"
                   icon={<PaidIcon />}
+                  format={(v) => formatMoney(v, "USD")}
+                />
+                <StatCard
+                  label="Awaiting payment"
+                  value={report.approvedAwaitingUsd}
+                  valueClass="text-success"
+                  chipClass="bg-success-soft text-success-strong"
+                  icon={<CheckIcon />}
                   format={(v) => formatMoney(v, "USD")}
                 />
                 <StatCard

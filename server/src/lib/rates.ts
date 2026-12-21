@@ -44,6 +44,15 @@ export function toUsdWithRates(
   return Math.round(amount * rate * 100) / 100;
 }
 
+export function snapshotUsd(
+  storedUsd: Prisma.Decimal | number | string | null,
+  amount: number,
+  currency: string,
+  rates: Record<string, number>
+): number {
+  return storedUsd !== null ? Number(storedUsd) : toUsdWithRates(amount, currency, rates);
+}
+
 export function toUsd(amount: number, currency: string): number {
   return toUsdWithRates(amount, currency, RATES_TO_USD);
 }

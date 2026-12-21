@@ -74,6 +74,8 @@ model PurchaseRequest {
   description   String
   amount        Decimal       @db.Decimal(14, 2)
   currency      String        @default("USD")
+  amountUsd     Decimal?      @db.Decimal(14, 2)
+  fxRateToUsd   Decimal?      @db.Decimal(18, 8)
   quantity      Int?
   deadline      DateTime?
   projectId     String?
@@ -144,6 +146,8 @@ model TravelRequest {
   travelers     Int      @default(1)
   estimatedCost Decimal? @db.Decimal(14, 2)
   currency      String   @default("USD")
+  estimatedCostUsd Decimal? @db.Decimal(14, 2)
+  fxRateToUsd      Decimal? @db.Decimal(18, 8)
   passportNumber String?
   visaRequired  Boolean  @default(false)
 
@@ -157,6 +161,8 @@ model Reimbursement {
   requesterId     String
   amount          Decimal     @db.Decimal(14, 2)
   currency        String      @default("USD")
+  amountUsd       Decimal?    @db.Decimal(14, 2)
+  fxRateToUsd     Decimal?    @db.Decimal(18, 8)
   status          ReimbStatus @default(SUBMITTED)
   submittedAt     DateTime    @default(now())
 

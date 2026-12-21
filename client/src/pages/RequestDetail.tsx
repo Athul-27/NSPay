@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
+  ApiError,
   approveRequest,
   cancelRequest,
   downloadFile,
@@ -223,7 +224,13 @@ export default function RequestDetail() {
       setRecorded(true);
       await load(true);
     } catch (e) {
-      setActionError(errorMessage(e));
+      if (e instanceof ApiError && e.status === 409) {
+        toast.error(errorMessage(e));
+        setDecision(null);
+        void load(true);
+      } else {
+        setActionError(errorMessage(e));
+      }
     } finally {
       setActing(false);
     }
@@ -294,7 +301,13 @@ export default function RequestDetail() {
       toast.success("Request updated");
       await load(true);
     } catch (e) {
-      setEditError(errorMessage(e));
+      if (e instanceof ApiError && e.status === 409) {
+        toast.error(errorMessage(e));
+        setEditOpen(false);
+        void load(true);
+      } else {
+        setEditError(errorMessage(e));
+      }
     } finally {
       setEditBusy(false);
     }
@@ -310,6 +323,10 @@ export default function RequestDetail() {
       await load(true);
     } catch (e) {
       toast.error(errorMessage(e));
+      if (e instanceof ApiError && e.status === 409) {
+        setCancelOpen(false);
+        void load(true);
+      }
     } finally {
       setCancelBusy(false);
     }

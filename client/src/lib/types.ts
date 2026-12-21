@@ -202,6 +202,7 @@ export interface SpendReportMonth {
 export interface SpendReport {
   companyPaidUsd: number;
   employeePaidUsd: number;
+  approvedAwaitingUsd: number;
   pendingUsd: number;
   travel: {
     estimatedUsd: number;

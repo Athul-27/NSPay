@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
-import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
+import { SUPPORTED_CURRENCIES, fetchRates } from "../lib/rates.js";
 import { receiptUpload } from "../lib/uploads.js";
 import { normalize } from "../lib/serialize.js";
 import { maskPassport, stripFilePaths } from "../lib/redact.js";
@@ -81,12 +81,18 @@ router.post("/", receiptUpload.array("files", 5), validate(createSchema), async 
       }
     }
 
+    const rates = await fetchRates();
+    const fxRateToUsd = rates[body.currency] ?? 1;
+    const amountUsd = Math.round(body.amount * fxRateToUsd * 100) / 100;
+
     const reimbursement = await prisma.reimbursement.create({
       data: {
         travelRequestId: body.travelRequestId,
         requesterId: req.user!.id,
         amount: body.amount,
         currency: body.currency,
+        amountUsd,
+        fxRateToUsd,
           receipts: {
             create: files.map((f, i) => ({
               filePath: f.filename,
@@ -215,20 +221,25 @@ async function decideReimbursement(
     },
   });
   if (!reimbursement) throw new AppError(404, "Reimbursement not found");
-  if (reimbursement.status !== "SUBMITTED") {
-    throw new AppError(409, `Reimbursement is already ${reimbursement.status}`);
-  }
 
-  const updated = await prisma.reimbursement.update({
-    where: { id },
-    data: { status: decision },
-    include: {
-      receipts: true,
-      requester: { select: { id: true, name: true } },
-      travelRequest: {
-        include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+  const updated = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.reimbursement.updateMany({
+      where: { id, status: "SUBMITTED" },
+      data: { status: decision },
+    });
+    if (count === 0) {
+      throw new AppError(409, "Reimbursement decision already recorded - refresh and try again");
+    }
+    return tx.reimbursement.findUniqueOrThrow({
+      where: { id },
+      include: {
+        receipts: true,
+        requester: { select: { id: true, name: true } },
+        travelRequest: {
+          include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+        },
       },
-    },
+    });
   });
 
   const approved = decision === "APPROVED";
@@ -297,5 +308,65 @@ router.post(
     }
   }
 );
+
+router.post("/:id/pay", requireRole("ADMIN"), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const reimbursement = await prisma.reimbursement.findUnique({
+      where: { id },
+      include: {
+        receipts: true,
+        requester: { select: { id: true, name: true } },
+        travelRequest: {
+          include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+        },
+      },
+    });
+    if (!reimbursement) throw new AppError(404, "Reimbursement not found");
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.reimbursement.updateMany({
+        where: { id, status: "APPROVED" },
+        data: { status: "PAID" },
+      });
+      if (count === 0) {
+        throw new AppError(409, "Reimbursement is not approved for payment");
+      }
+      return tx.reimbursement.findUniqueOrThrow({
+        where: { id },
+        include: {
+          receipts: true,
+          requester: { select: { id: true, name: true } },
+          travelRequest: {
+            include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+          },
+        },
+      });
+    });
+
+    await notify(
+      reimbursement.requesterId,
+      "PAID",
+      "Reimbursement paid",
+      `Your reimbursement of ${Number(reimbursement.amount)} ${reimbursement.currency} for "${reimbursement.travelRequest.request.title}" has been marked as paid.`
+    );
+
+    const canSeePassport =
+      req.user!.role === "ADMIN" || updated.travelRequest.request.createdById === req.user!.id;
+    const masked = {
+      ...updated,
+      travelRequest: {
+        ...updated.travelRequest,
+        passportNumber: canSeePassport
+          ? updated.travelRequest.passportNumber
+          : maskPassport(updated.travelRequest.passportNumber),
+      },
+    };
+
+    res.json({ reimbursement: stripFilePaths(normalize(masked)) });
+  } catch (e) {
+    next(e);
+  }
+});
 
 export default router;

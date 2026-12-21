@@ -1,9 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
+import path from "node:path";
+import { unlink } from "node:fs/promises";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
 import { receiptUpload } from "../lib/uploads.js";
+import { UPLOADS_DIR } from "../lib/paths.js";
 import { normalize } from "../lib/serialize.js";
 import { maskRequestPassport, maskRequestsPassport, stripFilePaths } from "../lib/redact.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -199,6 +202,7 @@ router.post("/:id/cancel", async (req, res, next) => {
 });
 
 router.post("/:id/receipts", receiptUpload.array("files", 5), async (req, res, next) => {
+  const files = (req.files as Express.Multer.File[]) ?? [];
   try {
     const request = await prisma.purchaseRequest.findUnique({
       where: { id: String(req.params.id) },
@@ -230,12 +234,18 @@ router.post("/:id/receipts", receiptUpload.array("files", 5), async (req, res, n
     }
     const entries = parsed.data;
 
-    const files = (req.files as Express.Multer.File[]) ?? [];
     if (files.length !== entries.length) {
       throw new AppError(422, `Expected ${entries.length} receipt file(s), got ${files.length}`);
     }
 
-    const existingReceipts = await prisma.receipt.findMany();
+    const existingReceipts = await prisma.receipt.findMany({
+      where: {
+        OR: [
+          { request: { createdById: req.user!.id } },
+          { reimbursement: { travelRequest: { request: { createdById: req.user!.id } } } },
+        ],
+      },
+    });
     const duplicateWarnings: Array<{
       vendor: string;
       amount: number;
@@ -282,6 +292,9 @@ router.post("/:id/receipts", receiptUpload.array("files", 5), async (req, res, n
 
     res.status(201).json({ receipts: stripFilePaths(normalize(receipts)), duplicateWarnings });
   } catch (e) {
+    await Promise.all(
+      files.map((f) => unlink(path.join(UPLOADS_DIR, f.filename)).catch(() => undefined))
+    );
     next(e);
   }
 });

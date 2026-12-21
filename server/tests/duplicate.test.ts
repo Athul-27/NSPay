@@ -106,3 +106,112 @@ describe("findDuplicateRequests", () => {
     ).toHaveLength(0);
   });
 });
+
+const semanticReq = {
+  createdById: "u1",
+  amountUsd: 250,
+  title: "Quarterly cloud hosting fees",
+  description: "AWS EC2 instances and S3 storage for production workloads in us-east-1",
+};
+
+describe("isSimilarRequest semantic matching", () => {
+  it("flags when descriptions match but titles are worded differently", () => {
+    expect(
+      isSimilarRequest(semanticReq, { ...semanticReq, title: "Invoice for cloud infrastructure" })
+    ).toBe(true);
+  });
+
+  it("flags similar titles with the exact same amount", () => {
+    expect(
+      isSimilarRequest(
+        { createdById: "u1", amountUsd: 80, title: "Laptop Docking Station" },
+        { createdById: "u1", amountUsd: 80, title: "Docking Station for Laptop" }
+      )
+    ).toBe(true);
+  });
+
+  it("does not flag identical amounts with unrelated title and description", () => {
+    expect(
+      isSimilarRequest(
+        {
+          createdById: "u1",
+          amountUsd: 300,
+          title: "Standing Desks (x4)",
+          description: "Ergonomic lumbar support cushions for home office chairs",
+        },
+        {
+          createdById: "u1",
+          amountUsd: 300,
+          title: "Dell 27-inch Monitors (x4)",
+          description: "Cloud hosting and database backup services for Q3",
+        }
+      )
+    ).toBe(false);
+  });
+
+  it("does not flag amounts 1.5% apart even with identical titles", () => {
+    expect(
+      isSimilarRequest(
+        { createdById: "u1", amountUsd: 100, title: "Conference tickets" },
+        { createdById: "u1", amountUsd: 101.5, title: "Conference tickets" }
+      )
+    ).toBe(false);
+  });
+
+  it("falls back to title matching when a description is empty or too short", () => {
+    const longDescription =
+      "Repeated reimbursement for the same conference ticket bought twice by mistake";
+    expect(
+      isSimilarRequest(
+        { createdById: "u1", amountUsd: 80, title: "Conference ticket", description: longDescription },
+        { createdById: "u1", amountUsd: 80, title: "Conference ticket", description: "dup" }
+      )
+    ).toBe(true);
+    expect(
+      isSimilarRequest(
+        { createdById: "u1", amountUsd: 80, title: "Conference ticket", description: longDescription },
+        { createdById: "u1", amountUsd: 80, title: "Printer paper boxes", description: "   " }
+      )
+    ).toBe(false);
+  });
+
+  it("behaves like the original matcher when neither side has a description", () => {
+    const legacy = { createdById: "u1", amountUsd: 50, title: "Team lunch" };
+    expect(isSimilarRequest(legacy, { ...legacy, title: "team   LUNCH" })).toBe(true);
+    expect(isSimilarRequest(legacy, { ...legacy, title: "Team lunch - July" })).toBe(true);
+    expect(isSimilarRequest(legacy, { ...legacy, amountUsd: 50.4 })).toBe(true);
+    expect(isSimilarRequest(legacy, { ...legacy, title: "Server rack cooling fans" })).toBe(false);
+  });
+});
+
+describe("findDuplicateRequests with descriptions", () => {
+  const incoming = {
+    createdById: "u1",
+    amountUsd: 250,
+    title: "Vendor audit travel",
+    description:
+      "Flights and hotel for the annual vendor audit in Singapore including ground transport",
+  };
+
+  it("matches rows through matching descriptions", () => {
+    const rows = [
+      { ...incoming, id: 1, title: "Trip cost for vendor audit" },
+      {
+        id: 2,
+        createdById: "u1",
+        amountUsd: 250,
+        title: "Catering invoice office party",
+        description:
+          "Completely unrelated catering invoice for the office party last friday evening",
+      },
+    ];
+    const matches = findDuplicateRequests(incoming, rows);
+    expect(matches.map((m) => m.id)).toEqual([1]);
+  });
+
+  it("still matches on title when rows lack descriptions", () => {
+    const rows = [{ id: 1, createdById: "u1", amountUsd: 250, title: "Vendor audit travel" }];
+    const matches = findDuplicateRequests(incoming, rows);
+    expect(matches.map((m) => m.id)).toEqual([1]);
+  });
+});

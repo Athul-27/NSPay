@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  ApiError,
   approveRequest,
   errorMessage,
   formatMoney,
@@ -21,6 +22,7 @@ import {
   Textarea,
   TypeBadge,
 } from "../components/ui";
+import { useToast } from "../components/Toast";
 
 interface Decision {
   request: PurchaseRequest;
@@ -65,6 +67,7 @@ function currentStepOrder(req: PurchaseRequest): number {
 }
 
 export default function Approvals() {
+  const toast = useToast();
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +122,13 @@ export default function Approvals() {
       setDecision(null);
       await load();
     } catch (e) {
-      setActionError(errorMessage(e));
+      if (e instanceof ApiError && e.status === 409) {
+        toast.error(errorMessage(e));
+        setDecision(null);
+        void load();
+      } else {
+        setActionError(errorMessage(e));
+      }
     } finally {
       setSubmitting(false);
     }

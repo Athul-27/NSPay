@@ -8,11 +8,17 @@ export interface ReportReimbursementRow {
   status: string;
   amountUsd: number;
   submittedAt: Date;
+  travelCreatedAt: Date | null;
+}
+
+export interface ReportTravelReimbursementRow {
+  status: string;
+  amountUsd: number;
 }
 
 export interface ReportTravelRow {
   estimatedCostUsd: number | null;
-  reimbursementAmountsUsd: number[];
+  reimbursements: ReportTravelReimbursementRow[];
 }
 
 export interface ReportInput {
@@ -24,6 +30,7 @@ export interface ReportInput {
 export interface ReportResult {
   companyPaidUsd: number;
   employeePaidUsd: number;
+  approvedAwaitingUsd: number;
   pendingUsd: number;
   travel: {
     estimatedUsd: number;
@@ -45,6 +52,7 @@ export function buildReport(input: ReportInput, _now: Date): ReportResult {
   let companyPaid = 0;
   let pending = 0;
   let employeePaid = 0;
+  let approvedAwaiting = 0;
 
   const months = new Map<string, { companyPaidUsd: number; employeePaidUsd: number }>();
 
@@ -61,21 +69,26 @@ export function buildReport(input: ReportInput, _now: Date): ReportResult {
   }
 
   for (const row of input.reimbursements) {
-    if (row.status === "APPROVED" || row.status === "PAID") {
+    if (row.status === "PAID") {
       employeePaid += row.amountUsd;
-      const key = monthKey(row.submittedAt);
+      const key = monthKey(row.travelCreatedAt ?? row.submittedAt);
       const entry = months.get(key) ?? { companyPaidUsd: 0, employeePaidUsd: 0 };
       entry.employeePaidUsd += row.amountUsd;
       months.set(key, entry);
+    } else if (row.status === "APPROVED") {
+      approvedAwaiting += row.amountUsd;
     }
   }
 
   let estimatedUsd = 0;
   let actualUsd = 0;
   for (const row of input.travel) {
-    if (row.reimbursementAmountsUsd.length === 0) continue;
+    const qualifying = row.reimbursements.filter(
+      (r) => r.status === "APPROVED" || r.status === "PAID"
+    );
+    if (qualifying.length === 0) continue;
     if (row.estimatedCostUsd !== null) estimatedUsd += row.estimatedCostUsd;
-    for (const amount of row.reimbursementAmountsUsd) actualUsd += amount;
+    for (const r of qualifying) actualUsd += r.amountUsd;
   }
 
   let variancePct: number | null = null;
@@ -94,6 +107,7 @@ export function buildReport(input: ReportInput, _now: Date): ReportResult {
   return {
     companyPaidUsd: round2(companyPaid),
     employeePaidUsd: round2(employeePaid),
+    approvedAwaitingUsd: round2(approvedAwaiting),
     pendingUsd: round2(pending),
     travel: {
       estimatedUsd: round2(estimatedUsd),

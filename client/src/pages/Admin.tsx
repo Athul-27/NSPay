@@ -27,6 +27,7 @@ import type {
   RequestType,
   Role,
 } from "../lib/types";
+import { templateOverlapWarnings } from "../lib/template-overlaps";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
 import {
@@ -87,6 +88,8 @@ export default function Admin() {
   const [usersError, setUsersError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<ApprovalTemplate[]>([]);
   const [templatesError, setTemplatesError] = useState<string | null>(null);
+  const [templateWarnings, setTemplateWarnings] = useState<string[]>([]);
+  const [templateWarningsDismissed, setTemplateWarningsDismissed] = useState(false);
   const [policies, setPolicies] = useState<BudgetPolicy[]>([]);
   const [policiesError, setPoliciesError] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectBudget[]>([]);
@@ -135,6 +138,19 @@ export default function Admin() {
       const res = await listTemplates();
       setTemplates(res.templates);
       setTemplatesError(null);
+      setTemplateWarnings(
+        templateOverlapWarnings(
+          res.templates.map((t) => ({
+            id: t.id,
+            name: t.name,
+            type: t.requestType,
+            minAmountUsd: t.minAmountUsd,
+            maxAmountUsd: t.maxAmountUsd,
+            isActive: t.isActive,
+          }))
+        )
+      );
+      setTemplateWarningsDismissed(false);
     } catch (e) {
       setTemplatesError(errorMessage(e));
     }
@@ -232,12 +248,22 @@ export default function Admin() {
     }
     setTplSaving(true);
     try {
-      await createTemplate(tplName.trim(), tplType, tplApprovers, min, max);
+      const res = (await createTemplate(
+        tplName.trim(),
+        tplType,
+        tplApprovers,
+        min,
+        max
+      )) as { template: ApprovalTemplate; warnings?: string[] };
       setTplName("");
       setTplApprovers([]);
       setTplMin("");
       setTplMax("");
       await loadTemplates();
+      if (Array.isArray(res.warnings)) {
+        setTemplateWarnings(res.warnings);
+        setTemplateWarningsDismissed(false);
+      }
       toast.success("Template created");
     } catch (e) {
       setTplError(errorMessage(e));
@@ -470,6 +496,48 @@ export default function Admin() {
       ) : tab === "templates" ? (
         <div className="space-y-6">
           {templatesError && <ErrorBanner message={templatesError} />}
+          {!templateWarningsDismissed && templateWarnings.length > 0 && (
+            <div className="flex items-start gap-3 rounded-control border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+              <svg
+                className="mt-0.5 h-4 w-4 shrink-0"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10 3.5 2.5 16.5h15L10 3.5Z"
+                />
+                <path strokeLinecap="round" d="M10 8.5v3M10 14h.01" />
+              </svg>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Template overlap warnings</p>
+                <ul className="mt-1.5 space-y-1">
+                  {templateWarnings.map((warning, i) => (
+                    <li key={`${i}:${warning}`}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss overlap warnings"
+                onClick={() => setTemplateWarningsDismissed(true)}
+                className="shrink-0 opacity-70 transition-opacity hover:opacity-100"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                >
+                  <path strokeLinecap="round" d="m5.5 5.5 9 9M14.5 5.5l-9 9" />
+                </svg>
+              </button>
+            </div>
+          )}
           {templates.length === 0 ? (
             <EmptyState
               title="No templates"

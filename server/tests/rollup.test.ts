@@ -217,4 +217,50 @@ describe("buildRollup", () => {
     );
     expect(result.totalUsd).toBe(200);
   });
+
+  it("prefers the stored USD snapshot over live conversion", () => {
+    const result = buildRollup(
+      [
+        {
+          projectId: "p1",
+          amount: 5000,
+          currency: "INR",
+          amountUsd: 77.77,
+          status: "PENDING",
+          createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        },
+      ],
+      now,
+      { INR: 0.012 }
+    );
+    expect(result.projects[0].totalUsd).toBe(77.77);
+    expect(result.projects[0].months).toEqual([{ month: "2026-12", usd: 77.77 }]);
+    expect(result.totalUsd).toBe(77.77);
+  });
+
+  it("falls back to live conversion when amountUsd is null or absent", () => {
+    const result = buildRollup(
+      [
+        {
+          projectId: "p1",
+          amount: 5000,
+          currency: "INR",
+          amountUsd: null,
+          status: "PENDING",
+          createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        },
+        {
+          projectId: "p2",
+          amount: 100,
+          currency: "EUR",
+          status: "APPROVED",
+          createdAt: new Date("2026-12-02T00:00:00.000Z"),
+        },
+      ],
+      now,
+      { INR: 0.012, EUR: 1.08 }
+    );
+    expect(result.projects.find((p) => p.projectId === "p1")?.totalUsd).toBe(60);
+    expect(result.projects.find((p) => p.projectId === "p2")?.totalUsd).toBe(108);
+  });
 });

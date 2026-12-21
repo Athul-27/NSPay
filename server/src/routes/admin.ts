@@ -5,6 +5,7 @@ import { AppError } from "../lib/errors.js";
 import { invalidateRateCache } from "../lib/rates.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
+import { templateOverlapWarnings } from "../services/approval.js";
 
 const router = Router();
 router.use(requireAuth, requireRole("ADMIN"));
@@ -97,7 +98,20 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
       },
       include: { steps: { include: { approver: { select: { id: true, name: true } } } } },
     });
-    res.status(201).json({ template });
+    const siblings = await prisma.approvalTemplate.findMany({
+      where: { requestType: template.requestType, isActive: true },
+    });
+    const warnings = templateOverlapWarnings(
+      siblings.map((t) => ({
+        id: t.id,
+        name: t.name,
+        type: t.requestType,
+        minAmountUsd: t.minAmountUsd,
+        maxAmountUsd: t.maxAmountUsd,
+        isActive: t.isActive,
+      }))
+    );
+    res.status(201).json({ template, warnings });
   } catch (e) {
     next(e);
   }
@@ -111,7 +125,20 @@ router.patch("/templates/:id", async (req, res, next) => {
       where: { id: req.params.id },
       data: { isActive },
     });
-    res.json({ template });
+    const siblings = await prisma.approvalTemplate.findMany({
+      where: { requestType: template.requestType, isActive: true },
+    });
+    const warnings = templateOverlapWarnings(
+      siblings.map((t) => ({
+        id: t.id,
+        name: t.name,
+        type: t.requestType,
+        minAmountUsd: t.minAmountUsd,
+        maxAmountUsd: t.maxAmountUsd,
+        isActive: t.isActive,
+      }))
+    );
+    res.json({ template, warnings });
   } catch (e) {
     next(e);
   }
