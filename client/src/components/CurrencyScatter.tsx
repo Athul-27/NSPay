@@ -15,13 +15,13 @@ function mulberry32(seed: number): () => number {
 
 const SCATTER = (() => {
   const rand = mulberry32(20261221);
-  return Array.from({ length: 48 }, (_, i) => ({
+  return Array.from({ length: 72 }, (_, i) => ({
     sym: SYMBOLS[i % SYMBOLS.length],
     left: rand() * 100,
     top: rand() * 100,
     size: 18 + rand() * 54,
     rot: -28 + rand() * 56,
-    opacity: 0.04 + rand() * 0.06,
+    opacity: 0.08 + rand() * 0.08,
   }));
 })();
 
