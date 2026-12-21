@@ -319,7 +319,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3 sm:p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -328,7 +328,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="w-full max-w-lg rounded-card border border-border bg-surface p-7 shadow-modal focus:outline-none"
+        className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-card border border-border bg-surface p-5 shadow-modal focus:outline-none sm:max-h-[calc(100dvh-2rem)] sm:p-7"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-center justify-between">
@@ -341,7 +341,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-sm p-1.5 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="rounded-sm p-2.5 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-1.5"
           >
             <svg
               className="h-4 w-4"

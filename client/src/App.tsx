@@ -29,8 +29,8 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactElemen
   if (!user || !roles.includes(user.role)) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
-        <p className="text-lg font-semibold text-slate-800">Access denied</p>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="text-lg font-semibold text-ink">Access denied</p>
+        <p className="mt-1 text-sm text-ink-muted">
           You don&apos;t have permission to view this page.
         </p>
         <Button className="mt-4" variant="secondary" onClick={() => window.history.back()}>

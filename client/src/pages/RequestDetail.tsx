@@ -142,6 +142,85 @@ function StepCircle({ status }: { status: string }) {
   );
 }
 
+type TimelineKind = "done" | "current" | "rejected" | "skipped" | "future" | "cancelled";
+
+interface TimelineItem {
+  id: string;
+  kind: TimelineKind;
+  title: string;
+  detail?: string;
+  timestamp?: string | null;
+  comment?: string | null;
+  badge?: string;
+}
+
+function TimelineNode({ kind }: { kind: TimelineKind }) {
+  const base =
+    "relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full";
+  if (kind === "done") {
+    return (
+      <span className={`${base} bg-accent text-white`}>
+        <svg
+          className="h-4 w-4"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.2}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="m5 10.5 3.5 3.5L15 7" />
+        </svg>
+      </span>
+    );
+  }
+  if (kind === "rejected") {
+    return (
+      <span className={`${base} bg-danger text-white`}>
+        <svg
+          className="h-4 w-4"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.2}
+        >
+          <path strokeLinecap="round" d="m6 6 8 8M14 6l-8 8" />
+        </svg>
+      </span>
+    );
+  }
+  if (kind === "cancelled") {
+    return (
+      <span className={`${base} border-2 border-ink-faint bg-surface text-ink-faint`}>
+        <svg
+          className="h-4 w-4"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.2}
+        >
+          <path strokeLinecap="round" d="m6 6 8 8M14 6l-8 8" />
+        </svg>
+      </span>
+    );
+  }
+  if (kind === "skipped") {
+    return <span className={`${base} border-2 border-border bg-surface opacity-70`} />;
+  }
+  if (kind === "current") {
+    return (
+      <span
+        className={`${base} border-2 border-accent bg-surface ring-4 ring-accent-soft`}
+      >
+        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
+      </span>
+    );
+  }
+  return (
+    <span className={`${base} border-2 border-border bg-surface-sunken opacity-70`}>
+      <span className="h-2 w-2 rounded-full bg-ink-faint" />
+    </span>
+  );
+}
+
 export default function RequestDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -422,7 +501,7 @@ export default function RequestDetail() {
         </div>
         <Card className="p-6">
           <Skeleton className="h-5 w-36" />
-          <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-y-5 min-[420px]:grid-cols-2 min-[420px]:gap-x-6 sm:grid-cols-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="space-y-2">
                 <Skeleton className="h-3 w-16" />
@@ -474,6 +553,70 @@ export default function RequestDetail() {
   const templateRef = orderedSteps[0]?.template ?? null;
   const travel = request.travelRequest;
   const receipts = request.receipts ?? [];
+  const timelineItems: TimelineItem[] = [
+    {
+      id: "created",
+      kind: "done",
+      title: "Request created",
+      detail: `by ${request.createdBy.name}`,
+      timestamp: formatDateTime(request.createdAt),
+    },
+  ];
+  let seenRejected = false;
+  let seenCurrent = false;
+  for (const step of orderedSteps) {
+    let kind: TimelineKind;
+    let detail: string | undefined;
+    if (step.status === "APPROVED") {
+      kind = "done";
+    } else if (step.status === "REJECTED") {
+      kind = "rejected";
+      seenRejected = true;
+    } else if (step.status === "SKIPPED") {
+      kind = "skipped";
+    } else if (!seenRejected && !seenCurrent && request.status === "PENDING") {
+      kind = "current";
+      seenCurrent = true;
+      detail = "Awaiting decision";
+    } else {
+      kind = "future";
+      detail = "Not yet reached";
+    }
+    timelineItems.push({
+      id: step.id,
+      kind,
+      title: `Step ${step.stepOrder} — ${step.approver.name}`,
+      detail,
+      timestamp: step.decidedAt ? formatDateTime(step.decidedAt) : null,
+      comment: step.comment,
+      badge: step.status,
+    });
+  }
+  if (request.status === "APPROVED") {
+    timelineItems.push({ id: "final", kind: "done", title: "Approved", badge: "APPROVED" });
+  } else if (request.status === "PAID") {
+    timelineItems.push({ id: "final", kind: "done", title: "Paid", badge: "PAID" });
+  } else if (request.status === "REJECTED") {
+    timelineItems.push({ id: "final", kind: "rejected", title: "Rejected", badge: "REJECTED" });
+  } else if (request.status === "CANCELLED") {
+    timelineItems.push({ id: "final", kind: "cancelled", title: "Cancelled", badge: "CANCELLED" });
+  } else if (request.status === "PENDING") {
+    timelineItems.push({
+      id: "final",
+      kind: "future",
+      title: "Awaiting approval",
+      detail: currentStep
+        ? `Next approver: ${currentStep.approver.name}`
+        : "Waiting for approval",
+    });
+  } else {
+    timelineItems.push({
+      id: "final",
+      kind: "future",
+      title: "Awaiting submission",
+      detail: "Submit the request to start the approval chain",
+    });
+  }
 
   return (
     <div className="space-y-6">
@@ -518,7 +661,7 @@ export default function RequestDetail() {
         <h2 className="mb-5 text-[15px] font-semibold text-ink">
           Request details
         </h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-y-4 min-[420px]:grid-cols-2 min-[420px]:gap-x-6 sm:grid-cols-3">
           <div>
             <dt className="text-xs text-ink-faint">Amount</dt>
             <dd className="mt-1 text-sm font-medium text-ink tabular-nums">
@@ -562,6 +705,54 @@ export default function RequestDetail() {
         </dl>
       </Card>
 
+      <Card className="p-6">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">
+          Request lifecycle
+        </h2>
+        <ol>
+          {timelineItems.map((item, i) => (
+            <li key={item.id} className="relative flex gap-4 pb-7 last:pb-0">
+              {i < timelineItems.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute bottom-0 left-[15px] top-9 w-0.5 ${
+                    item.kind === "done"
+                      ? "bg-accent"
+                      : item.kind === "rejected"
+                        ? "bg-danger"
+                        : "bg-border"
+                  }`}
+                />
+              )}
+              <TimelineNode kind={item.kind} />
+              <div className="min-w-0 flex-1 pt-1.5">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span
+                    className={`text-sm font-medium ${
+                      item.kind === "future" ? "text-ink-faint" : "text-ink"
+                    }`}
+                  >
+                    {item.title}
+                  </span>
+                  {item.badge && <StatusBadge status={item.badge} />}
+                  {item.timestamp && (
+                    <span className="text-xs text-ink-faint">{item.timestamp}</span>
+                  )}
+                </div>
+                {item.detail && (
+                  <p className="mt-1 text-sm text-ink-muted">{item.detail}</p>
+                )}
+                {item.comment && (
+                  <p className="mt-1 text-sm italic text-ink-muted">
+                    {item.comment}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Card>
+
       {travel && (
         <Card className="p-6">
           <h2 className="mb-5 text-[15px] font-semibold text-ink">
@@ -575,7 +766,7 @@ export default function RequestDetail() {
               {travel.domestic ? "Domestic" : "International"}
             </span>
           </div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+          <dl className="mt-5 grid grid-cols-1 gap-y-4 min-[420px]:grid-cols-2 min-[420px]:gap-x-6 sm:grid-cols-4">
             <div>
               <dt className="text-xs text-ink-faint">Depart</dt>
               <dd className="mt-1 text-sm text-ink">
@@ -818,7 +1009,7 @@ export default function RequestDetail() {
             />
           </Field>
           {actionError && <ErrorBanner message={actionError} />}
-          <div className="mt-8 flex justify-end gap-3 border-t border-border pt-4">
+          <div className="mt-8 flex flex-wrap justify-end gap-3 border-t border-border pt-4">
             <Button variant="secondary" onClick={closeDecision} disabled={acting}>
               Cancel
             </Button>
@@ -850,7 +1041,7 @@ export default function RequestDetail() {
               }
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
             <Field label="Amount">
               <Input
                 type="number"
@@ -896,7 +1087,7 @@ export default function RequestDetail() {
             />
           </Field>
           {editError && <ErrorBanner message={editError} />}
-          <div className="flex justify-end gap-3 border-t border-border pt-4">
+          <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
             <Button
               variant="secondary"
               onClick={() => setEditOpen(false)}
@@ -924,7 +1115,7 @@ export default function RequestDetail() {
               : ""}
             . This action cannot be undone.
           </p>
-          <div className="flex justify-end gap-3 border-t border-border pt-4">
+          <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
             <Button
               variant="secondary"
               onClick={() => setCancelOpen(false)}
@@ -968,7 +1159,7 @@ export default function RequestDetail() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                 <Field label="Vendor">
                   <Input
                     value={row.vendor}
@@ -1047,7 +1238,7 @@ export default function RequestDetail() {
             </Button>
           )}
           {receiptsError && <ErrorBanner message={receiptsError} />}
-          <div className="flex justify-end gap-3 border-t border-border pt-4">
+          <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
             <Button
               variant="secondary"
               onClick={() => setReceiptsOpen(false)}

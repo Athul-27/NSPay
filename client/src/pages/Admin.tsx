@@ -426,13 +426,14 @@ export default function Admin() {
         </div>
       </div>
 
-      <div className="inline-flex gap-1.5 rounded-card border border-border bg-surface p-1 shadow-control">
+      <div className="overflow-x-auto">
+        <div className="inline-flex w-max gap-1.5 rounded-card border border-border bg-surface p-1 shadow-control">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-control px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+            className={`shrink-0 whitespace-nowrap rounded-control px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               tab === t.id
                 ? "bg-accent text-white shadow-control"
                 : "text-ink-muted hover:bg-surface-sunken hover:text-ink"
@@ -441,6 +442,7 @@ export default function Admin() {
             {t.label}
           </button>
         ))}
+        </div>
       </div>
 
       {initialLoading ? (
@@ -473,7 +475,7 @@ export default function Admin() {
                       </td>
                       <td className="px-5 py-4">
                         <Select
-                          className="w-36 py-1.5"
+                          className="w-36 py-2.5 sm:py-1.5"
                           value={u.role}
                           disabled={user?.id === u.id}
                           onChange={(e) => void changeRole(u, e.target.value)}
@@ -597,7 +599,7 @@ export default function Admin() {
             ))
           )}
 
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
               New template
             </h2>
@@ -667,7 +669,7 @@ export default function Admin() {
                               : ids.filter((id) => id !== u.id)
                           )
                         }
-                        className="h-4 w-4 shrink-0 rounded-sm accent-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        className="h-5 w-5 shrink-0 rounded-sm accent-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       />
                       <span className="font-medium text-ink">
                         {u.name}{" "}
@@ -725,14 +727,14 @@ export default function Admin() {
                         </td>
                         <td className="px-5 py-3">
                           <Input
-                            className="py-1.5"
+                            className="py-2.5 sm:py-1.5"
                             value={editProjName}
                             onChange={(e) => setEditProjName(e.target.value)}
                           />
                         </td>
                         <td className="px-5 py-3">
                           <Input
-                            className="py-1.5"
+                            className="py-2.5 sm:py-1.5"
                             type="number"
                             min="0"
                             step="0.01"
@@ -745,7 +747,7 @@ export default function Admin() {
                             <Button
                               type="button"
                               variant="secondary"
-                              className="px-3 py-1.5"
+                              className="px-3 py-2.5 sm:py-1.5"
                               onClick={() => void saveEditProject(p)}
                             >
                               Save
@@ -753,7 +755,7 @@ export default function Admin() {
                             <Button
                               type="button"
                               variant="ghost"
-                              className="px-3 py-1.5"
+                              className="px-3 py-2.5 sm:py-1.5"
                               onClick={cancelEditProject}
                             >
                               Cancel
@@ -778,7 +780,7 @@ export default function Admin() {
                             <Button
                               type="button"
                               variant="ghost"
-                              className="px-3 py-1.5"
+                              className="px-3 py-2.5 sm:py-1.5"
                               onClick={() => startEditProject(p)}
                             >
                               Edit
@@ -786,7 +788,7 @@ export default function Admin() {
                             <Button
                               type="button"
                               variant="ghost"
-                              className="px-3 py-1.5 text-danger hover:bg-danger-soft"
+                              className="px-3 py-2.5 text-danger hover:bg-danger-soft sm:py-1.5"
                               onClick={() => void removeProject(p)}
                             >
                               Delete
@@ -801,7 +803,7 @@ export default function Admin() {
             </div>
           </Card>
 
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
               New project
             </h2>
@@ -879,7 +881,7 @@ export default function Admin() {
                       <td className="px-5 py-4 font-medium text-ink">{r.currency}</td>
                       <td className="px-5 py-3">
                         <Input
-                          className="w-44 py-1.5"
+                          className="w-44 py-2.5 sm:py-1.5"
                           type="number"
                           min="0"
                           step="any"
@@ -899,7 +901,7 @@ export default function Admin() {
                         <Button
                           type="button"
                           variant="secondary"
-                          className="px-3 py-1.5"
+                          className="px-3 py-2.5 sm:py-1.5"
                           disabled={rateBusy === r.currency}
                           onClick={() => void saveRate(r.currency)}
                         >
@@ -959,7 +961,7 @@ export default function Admin() {
             </div>
           </Card>
 
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
               New policy
             </h2>

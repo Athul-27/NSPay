@@ -25,21 +25,44 @@ import {
   StatusBadge,
   TypeBadge,
 } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
 
 const TYPES: RequestType[] = ["MATERIAL", "SERVICE", "TRAVEL", "MISC"];
 const STATUSES: RequestStatus[] = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID", "CANCELLED"];
 const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
 const DEPARTMENTS = ["Engineering", "Sales", "Marketing", "Finance", "HR", "Operations"];
+const HIGH_VALUE_INR = 200000;
+
+type SavedView = "all" | "mine" | "pending" | "approved" | "high-value";
+const VIEWS: { id: SavedView; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "mine", label: "My requests" },
+  { id: "pending", label: "Pending" },
+  { id: "approved", label: "Approved" },
+  { id: "high-value", label: "High value" },
+];
+
+function inrValue(r: PurchaseRequest): number | null {
+  if (r.amountInr != null) return r.amountInr;
+  return r.currency === "INR" ? r.amount : null;
+}
 
 type SortKey = "type" | "status" | "amount" | "createdAt";
 type SortDir = "asc" | "desc";
 type SortState = { key: SortKey; dir: SortDir };
 
 const headCellClass =
-  "sticky top-16 z-10 border-b border-border bg-surface-sunken px-5 py-3 text-[11px] font-medium uppercase tracking-wide";
+    "sticky top-[7.25rem] z-10 border-b border-border bg-surface-sunken px-5 py-3 text-[11px] font-medium uppercase tracking-wide sm:top-16";
 
 function compareRequests(a: PurchaseRequest, b: PurchaseRequest, key: SortKey): number {
-  if (key === "amount") return (a.amount ?? 0) - (b.amount ?? 0);
+  if (key === "amount") {
+    const aValue = inrValue(a);
+    const bValue = inrValue(b);
+    if (aValue == null && bValue == null) return 0;
+    if (aValue == null) return 1;
+    if (bValue == null) return -1;
+    return aValue - bValue;
+  }
   if (key === "createdAt") {
     return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
   }
@@ -134,13 +157,15 @@ function RequestsIcon() {
 
 export default function Requests() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [filters, setFilters] = useState<ListParams>({});
   const [search, setSearch] = useState("");
+  const [view, setView] = useState<SavedView>("all");
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortState | null>(null);
+  const [sort, setSort] = useState<SortState | null>({ key: "createdAt", dir: "desc" });
 
   useEffect(() => {
     let active = true;
@@ -162,21 +187,54 @@ export default function Requests() {
   }, [filters]);
 
   const sortedRequests = useMemo(() => {
-    if (!sort) return requests;
-    return [...requests].sort((a, b) => {
+    const query = search.trim().toLowerCase();
+    const filtered = requests.filter((r) => {
+      if (view === "mine" && r.createdBy.id !== user?.id) return false;
+      if (view === "high-value") {
+        const value = inrValue(r);
+        if (value == null || value < HIGH_VALUE_INR) return false;
+      }
+      if (!query) return true;
+      return [r.title, r.description, r.department, r.projectId ?? "", r.createdBy.name].some((value) =>
+        value.toLowerCase().includes(query),
+      );
+    });
+    if (!sort) return filtered;
+    return [...filtered].sort((a, b) => {
       const cmp = compareRequests(a, b, sort.key);
       return sort.dir === "asc" ? cmp : -cmp;
     });
-  }, [requests, sort]);
+  }, [requests, search, view, sort, user?.id]);
 
-  function applySearch() {
-    setFilters((f) => ({ ...f, q: search.trim() || undefined }));
+  const sortSelectValue =
+    sort?.key === "createdAt"
+      ? sort.dir === "desc"
+        ? "newest"
+        : "oldest"
+      : sort?.key === "amount"
+        ? sort.dir === "desc"
+          ? "amount-desc"
+          : "amount-asc"
+        : "";
+
+  function applyView(next: SavedView) {
+    setView(next);
+    setFilters((f) => ({
+      ...f,
+      status:
+        next === "pending"
+          ? "PENDING"
+          : next === "approved"
+            ? "APPROVED"
+            : undefined,
+    }));
   }
 
   function clearFilters() {
     setSearch("");
+    setView("all");
     setFilters({});
-    setSort(null);
+    setSort({ key: "createdAt", dir: "desc" });
   }
 
   function handleExport(format: "xlsx" | "pdf") {
@@ -192,6 +250,11 @@ export default function Requests() {
       return s.dir === "asc" ? { key, dir: "desc" } : null;
     });
   }
+
+  const hasActiveFilters =
+    search.trim() !== "" ||
+    view !== "all" ||
+    Object.values(filters).some((v) => v !== undefined);
 
   function updateDate(key: "from" | "to", value: string) {
     const cleaned = value || undefined;
@@ -233,29 +296,65 @@ export default function Requests() {
 
       {exportError && <ErrorBanner message={exportError} />}
 
-      <Card className="p-6 mb-6">
+      <Card className="mb-6 p-4 sm:p-6">
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Saved views">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={view === v.id}
+              onClick={() => applyView(v.id)}
+              className={`rounded-pill px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                view === v.id
+                  ? "bg-accent text-white shadow-control"
+                  : "border border-border bg-surface text-ink-muted shadow-control hover:border-border-strong hover:text-ink"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            applySearch();
           }}
           className="flex flex-wrap gap-3"
         >
-          <div>
+          <div className="min-w-52 flex-1">
             <span className="mb-2 block text-[13px] font-medium text-ink-muted">
               Search
             </span>
-            <div className="flex gap-2">
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search title or description..."
-              />
-              <Button type="submit" variant="secondary">
-                Search
-              </Button>
-            </div>
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search title, description, department, project, or requester..."
+            />
           </div>
+          <Field label="Sort">
+            <Select
+              value={sortSelectValue}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSort(
+                  value === "newest"
+                    ? { key: "createdAt", dir: "desc" }
+                    : value === "oldest"
+                      ? { key: "createdAt", dir: "asc" }
+                      : value === "amount-desc"
+                        ? { key: "amount", dir: "desc" }
+                        : value === "amount-asc"
+                          ? { key: "amount", dir: "asc" }
+                          : null,
+                );
+              }}
+            >
+              <option value="">Column sort</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="amount-desc">Amount: high to low</option>
+              <option value="amount-asc">Amount: low to high</option>
+            </Select>
+          </Field>
           <Field label="Type">
             <Select
               value={filters.type ?? ""}
@@ -277,12 +376,14 @@ export default function Requests() {
           <Field label="Status">
             <Select
               value={filters.status ?? ""}
-              onChange={(e) =>
-                setFilters((f) => ({
-                  ...f,
-                  status: e.target.value === "" ? undefined : (e.target.value as RequestStatus),
-                }))
-              }
+              onChange={(e) => {
+                const status =
+                  e.target.value === "" ? undefined : (e.target.value as RequestStatus);
+                setFilters((f) => ({ ...f, status }));
+                setView(
+                  status === "PENDING" ? "pending" : status === "APPROVED" ? "approved" : "all",
+                );
+              }}
             >
               <option value="">All</option>
               {STATUSES.map((s) => (
@@ -346,17 +447,23 @@ export default function Requests() {
 
       {error ? (
         <ErrorBanner message={error} />
-      ) : !loading && requests.length === 0 ? (
+      ) : !loading && sortedRequests.length === 0 ? (
         <EmptyState
-          title="No requests found"
+          title={hasActiveFilters ? "No requests match your filters" : "No requests found"}
           message="No purchase requests match your filters."
           action={
-            <Button onClick={() => navigate("/requests/new")}>New Request</Button>
+            hasActiveFilters ? (
+              <Button variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : (
+              <Button onClick={() => navigate("/requests/new")}>New Request</Button>
+            )
           }
         />
       ) : (
         <Card>
-          <div className="overflow-x-clip">
+          <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr>

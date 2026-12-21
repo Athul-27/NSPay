@@ -573,7 +573,7 @@ function StatCard({
 function DashboardSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <Card key={i} className="p-6">
             <div className="flex items-center gap-3">
@@ -827,7 +827,7 @@ export default function Dashboard() {
         <div className="space-y-6">
           <div className="animate-fade-up" style={{ animationDelay: "40ms" }}>
             <Card className="p-4 sm:p-5">
-              <div className="flex flex-wrap items-end gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-end">
                 <Field label="Department">
                   <Select
                     value={department}
@@ -894,7 +894,7 @@ export default function Dashboard() {
               </div>
             </Card>
           </div>
-          <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <div className="animate-fade-up" style={{ animationDelay: "60ms" }}>
               <StatCard
                 label="Total"
@@ -1046,7 +1046,7 @@ export default function Dashboard() {
                         className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-surface-sunken/60"
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-sm font-medium text-ink">
+                          <span className="min-w-0 truncate text-sm font-medium text-ink">
                             {r.title}
                           </span>
                           <TypeBadge type={r.type} />

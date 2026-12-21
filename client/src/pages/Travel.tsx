@@ -218,7 +218,7 @@ export default function Travel() {
                 placeholder="Purpose of the trip…"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 gap-y-5 sm:grid-cols-2 sm:gap-x-6">
               <Field label="Amount">
                 <Input
                   type="number"
@@ -253,7 +253,7 @@ export default function Travel() {
                 placeholder="e.g. PRJ-204"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 gap-y-5 sm:grid-cols-2 sm:gap-x-6">
               <Field label="Origin">
                 <Input
                   value={form.origin}
@@ -281,7 +281,7 @@ export default function Travel() {
                     visaRequired: e.target.checked ? false : f.visaRequired,
                   }))
                 }
-                className="h-4 w-4 shrink-0 accent-accent"
+                className="h-5 w-5 shrink-0 accent-accent"
               />
               Domestic trip
             </label>
@@ -300,7 +300,7 @@ export default function Travel() {
                     type="checkbox"
                     checked={form.visaRequired}
                     onChange={(e) => set("visaRequired", e.target.checked)}
-                    className="h-4 w-4 shrink-0 accent-accent"
+                    className="h-5 w-5 shrink-0 accent-accent"
                   />
                   <label htmlFor="travel-visa-required" className="text-sm text-ink">
                     Visa required
@@ -308,7 +308,7 @@ export default function Travel() {
                 </div>
               </>
             )}
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 gap-y-5 sm:grid-cols-2 sm:gap-x-6">
               <Field label="Depart date">
                 <Input
                   type="date"
@@ -324,7 +324,7 @@ export default function Travel() {
                 />
               </Field>
             </div>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 gap-y-5 sm:grid-cols-2 sm:gap-x-6">
               <Field label="Travelers">
                 <Input
                   type="number"

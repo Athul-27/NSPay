@@ -220,7 +220,6 @@ function NotificationBell() {
       setNotifications(res.notifications);
       setUnread(res.unreadCount);
     } catch {
-      /* keep stale data */
     }
   }, []);
 
@@ -243,7 +242,6 @@ function NotificationBell() {
       try {
         await api.markNotificationRead(n.id);
       } catch {
-        /* ignore */
       }
     }
     setOpen(false);
@@ -266,13 +264,13 @@ function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-3 w-96 rounded-card border border-border bg-surface shadow-modal">
+        <div className="absolute right-0 z-40 mt-3 w-[min(24rem,calc(100vw-2rem))] rounded-card border border-border bg-surface shadow-modal">
           <div className="flex items-center justify-between border-b border-border px-5 py-3">
             <span className="text-sm font-semibold text-ink">Notifications</span>
             {unread > 0 && (
               <button
                 type="button"
-                className="rounded-sm px-1.5 py-0.5 text-xs font-medium text-accent transition-colors hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="rounded-sm px-2 py-2 text-xs font-medium text-accent transition-colors hover:text-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-1.5 sm:py-0.5"
                 onClick={async () => {
                   await api.markAllNotificationsRead().catch(() => undefined);
                   await refresh();
@@ -332,7 +330,7 @@ export default function Layout() {
         Skip to content
       </a>
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-8">
+        <div className="flex h-16 items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-[15px] font-bold text-white shadow-control">
               N
@@ -348,7 +346,7 @@ export default function Layout() {
               aria-label={
                 theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
               }
-              className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="flex h-10 w-10 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-9 sm:w-9"
             >
               {theme === "dark" ? (
                 <svg
@@ -406,7 +404,7 @@ export default function Layout() {
           ))}
         </nav>
       </header>
-      <div className="flex gap-8 px-4 py-8 sm:px-8">
+      <div className="flex gap-4 px-4 py-6 sm:gap-8 sm:px-8 sm:py-8">
         <aside className="hidden w-56 shrink-0 md:block">
           <nav className="sticky top-24 flex flex-col gap-1.5 rounded-card border border-border bg-surface p-2.5 shadow-card">
             {items.map((item) => (

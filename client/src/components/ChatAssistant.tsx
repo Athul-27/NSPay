@@ -26,6 +26,51 @@ const SUGGESTIONS = [
   "Consulting retainer for Marketing, ₹4,00,000",
 ];
 
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  item(index: number): SpeechRecognitionAlternativeLike;
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionResultListLike {
+  length: number;
+  item(index: number): SpeechRecognitionResultLike;
+  [index: number]: SpeechRecognitionResultLike;
+}
+
+interface SpeechRecognitionResultEventLike extends Event {
+  resultIndex: number;
+  results: SpeechRecognitionResultListLike;
+}
+
+interface SpeechRecognitionErrorEventLike extends Event {
+  error: string;
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | undefined {
+  if (typeof window === "undefined") return undefined;
+  const w = window as unknown as Record<string, unknown>;
+  const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  return typeof ctor === "function" ? (ctor as new () => SpeechRecognitionLike) : undefined;
+}
+
 function greetingMessage(firstName: string): ChatMessage {
   return {
     id: crypto.randomUUID(),
@@ -47,6 +92,11 @@ export function ChatAssistant() {
   const [phase, setPhase] = useState<Phase>("idle");
 
   const listRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const baseInputRef = useRef("");
+  const finalTranscriptRef = useRef("");
+  const [isListening, setIsListening] = useState(false);
+  const speechSupported = getSpeechRecognitionCtor() !== undefined;
   const firstName = user?.name.trim().split(/\s+/)[0] || "there";
   const inputDisabled = phase === "parsing" || phase === "submitting";
 
@@ -68,6 +118,85 @@ export function ChatAssistant() {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, phase, open]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+      }
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (open && !inputDisabled) return;
+    if (!recognitionRef.current) return;
+    try {
+      recognitionRef.current.stop();
+    } catch {
+    }
+    recognitionRef.current = null;
+    setIsListening(false);
+  }, [open, inputDisabled]);
+
+  function stopListening() {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+      }
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+  }
+
+  function toggleListening() {
+    if (isListening) {
+      stopListening();
+      return;
+    }
+    if (inputDisabled) return;
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    baseInputRef.current = input;
+    finalTranscriptRef.current = "";
+    const recognition = new Ctor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en-US";
+    recognition.onresult = (event) => {
+      const interimParts: string[] = [];
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result[0]?.transcript ?? "";
+        if (!transcript) continue;
+        if (result.isFinal) {
+          finalTranscriptRef.current = [finalTranscriptRef.current, transcript.trim()].filter(Boolean).join(" ");
+        } else {
+          interimParts.push(transcript.trim());
+        }
+      }
+      const parts = [baseInputRef.current.trim(), finalTranscriptRef.current, interimParts.join(" ")].filter(Boolean);
+      setInput(parts.join(" "));
+    };
+    recognition.onerror = () => {
+      recognitionRef.current = null;
+      setIsListening(false);
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setIsListening(false);
+    };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+    }
+  }
 
   async function handleSend(raw?: string) {
     const text = (raw ?? input).trim();
@@ -494,6 +623,33 @@ export function ChatAssistant() {
                 disabled={inputDisabled}
                 className="px-3.5! py-2!"
               />
+              {speechSupported && (
+                <Button
+                  type="button"
+                  variant={isListening ? "primary" : "secondary"}
+                  aria-label={isListening ? "Stop voice input" : "Start voice input"}
+                  aria-pressed={isListening}
+                  className="shrink-0 px-2.5! py-2!"
+                  disabled={inputDisabled}
+                  onClick={toggleListening}
+                >
+                  {isListening && <span className="h-2 w-2 animate-pulse rounded-full bg-white" />}
+                  <svg
+                    className={`h-4 w-4 ${isListening ? "animate-pulse" : ""}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V6a3 3 0 1 1 6 0v6.75a3 3 0 0 1-3 3Z"
+                    />
+                  </svg>
+                </Button>
+              )}
               <Button
                 type="button"
                 aria-label="Send message"

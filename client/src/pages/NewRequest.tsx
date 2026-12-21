@@ -257,7 +257,7 @@ export default function NewRequest() {
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <h2 className="mb-5 text-[15px] font-semibold text-ink">AI Intake</h2>
         <div className="space-y-6">
           <Textarea
@@ -303,7 +303,7 @@ export default function NewRequest() {
                   ))}
                 </div>
               )}
-              <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <dl className="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-5">
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-ink-faint">Type</dt>
                   <dd className="mt-1 text-sm font-medium text-ink">{result.type}</dd>
@@ -357,7 +357,7 @@ export default function NewRequest() {
         </div>
       </Card>
 
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <h2 className="mb-5 text-[15px] font-semibold text-ink">Details</h2>
         <div className="space-y-6">
           <div className="space-y-5">
@@ -512,15 +512,20 @@ export default function NewRequest() {
               </span>
             </div>
           ) : (
-            <div className="mt-8 flex justify-end gap-3 border-t border-border pt-5">
+            <div className="mt-8 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
               <Button
                 variant="secondary"
+                className="w-full sm:w-auto"
                 onClick={() => void saveDraft()}
                 disabled={saving !== null}
               >
                 {saving === "draft" ? "Saving draft..." : "Save as draft"}
               </Button>
-              <Button onClick={() => void submit()} disabled={saving !== null}>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={() => void submit()}
+                disabled={saving !== null}
+              >
                 {saving === "submit" ? "Submitting..." : "Submit for approval"}
               </Button>
             </div>

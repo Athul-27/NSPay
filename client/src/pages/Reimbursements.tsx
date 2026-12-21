@@ -353,7 +353,7 @@ export default function Reimbursements() {
                   ))}
                 </Select>
               </Field>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+              <div className="grid grid-cols-1 gap-y-5 sm:grid-cols-2 sm:gap-x-6">
                 <Field label="Amount">
                   <Input
                     type="number"
@@ -524,12 +524,13 @@ export default function Reimbursements() {
                 </div>
               )}
 
-              <div className="mt-8 flex items-center justify-between border-t border-border pt-5">
+              <div className="mt-8 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-ink-faint">
                   Receipts are checked for duplicates automatically on submit.
                 </p>
                 <Button
                   type="button"
+                  className="w-full sm:w-auto"
                   disabled={submitting}
                   onClick={() => void submit()}
                 >
@@ -539,7 +540,7 @@ export default function Reimbursements() {
             </div>
           </Card>
 
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             <h2 className="mb-5 text-[15px] font-semibold text-ink">
               Your reimbursements
             </h2>
@@ -551,7 +552,7 @@ export default function Reimbursements() {
                 />
               </div>
             ) : (
-              <div className="mt-5 -mx-6 overflow-x-auto">
+              <div className="mt-5 -mx-4 overflow-x-auto sm:-mx-6">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-y border-border bg-surface-sunken text-left">
@@ -740,7 +741,7 @@ export default function Reimbursements() {
               />
             </Field>
             {decisionError && <ErrorBanner message={decisionError} />}
-            <div className="flex justify-end gap-3 border-t border-border pt-4">
+            <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
               <Button
                 type="button"
                 variant="secondary"
