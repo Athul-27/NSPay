@@ -5,7 +5,7 @@
 
 ---
 
-## 0. Status (updated 2026-12-18)
+## 0. Status (updated 2026-12-21)
 
 | Phase | Status | Notes |
 |---|---|---|
@@ -14,17 +14,22 @@
 | 2 · Core procurement engine | ✅ Done | Lifecycle, budget policy, approval chains, notifications; unit tests green |
 | 3 · AI intake (mock) | ✅ Done | Rule-based parser behind `IntakeService`; client prefill UI with confidence + matched chips |
 | 4 · Travel & reimbursement | ✅ Done | Multi-currency travel, receipt upload (multer), duplicate warnings, **reimbursement approve/reject endpoints + UI** |
-| 5 · Notifications, filters, exports | ✅ Done | API + bell + filters + XLSX/PDF + **USD monthly project-cost rollup** (`GET /api/dashboard/rollup` + Dashboard card) |
+| 5 · Notifications, filters, exports | ✅ Done | API + bell + filters + XLSX/PDF + monthly project-cost rollup (`GET /api/dashboard/rollup` + Dashboard card) |
 | 6 · Admin & polish | ✅ Done | Templates / budget policies / user roles admin tabs; badges, empty states, responsive |
-| 7 · Verification & demo prep | 🟡 Partial | **README.md done**; 33 Vitest tests green; API smoke-tested end-to-end; demo rehearsal pending |
+| 7 · Verification & demo prep | ✅ Done | README.md done; 152 Vitest tests green; live 25/25 INR smoke; demo rehearsal done |
+| 8 · P0 security hardening | ✅ Done | Authenticated receipt downloads, passport masking, fail-closed routing, mark-paid, 409 guards |
+| 9 · Round-2 remediation (P1–P3) | ✅ Done | FX snapshots, semantic dedupe, overlap warnings, awaiting-payment tile, reroute/guards |
+| 10 · Base-currency switch USD → INR | ✅ Done | `amountInr` / `fxRateToInr`, `RATES_TO_INR` (9 currencies), seeds rescaled, backfill verified zero NULLs |
+| 11 · Branding & chat card | ✅ Done | NSPay logo banner (data-URI), red-N favicon, mobile-sized floating assistant card |
 
 Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, notifications, intake, travel → reimbursement → approver decision, rollup, Decimal→number serialization.
 
-### Remaining work (priority order)
-1. **Manual UI testing** (skipped so far) → fix anything found.
-2. Demo rehearsal against §8 script.
-3. Optional: `LlmIntakeService` (real LLM) — drop-in behind the existing `IntakeService` interface.
-4. Optional: clear oxlint `set-state-in-effect` warnings in Requests/RequestDetail.
+### Remaining work (phased roadmap, 20 items)
+- **Phase 1 (quick wins, frontend only):** visual timeline, voice input, search & sort, saved views, mobile polish, dark mode toggle.
+- **Phase 2 (audit & trust):** audit trail, override reasons, comment threads, SLA deadlines, bulk approve, refresh tokens.
+- **Phase 3 (data & integrations):** live FX rates, policy history, two-person rule.
+- **Phase 4 (hard / AI & forms):** receipt OCR, anomaly detection, dynamic form fields.
+- **Phase 5 (verification):** Playwright E2E tests.
 
 ---
 
@@ -81,9 +86,9 @@ Hackathon/
 - **Reimbursement** — id, travelRequestId, requesterId, amount, currency, status, submittedAt
 - **Receipt** — id, reimbursementId, filePath, vendor, amount, currency, date, ocrNote (nullable)
 - **Notification** — id, userId, type, title, message, read (bool), createdAt
-- **BudgetPolicy** — id, department, category, monthlyLimitUsd, isActive
+- **BudgetPolicy** — id, department, category, monthlyLimitInr, isActive
 
-**Multi-currency:** every monetary record stores `amount + currency`. A fixed exchange-rates table (USD base) normalizes amounts for budget checks and monthly project cost rollups.
+**Multi-currency:** every monetary record stores `amount + currency`. A fixed exchange-rates table (INR base, `RATES_TO_INR`) normalizes amounts for budget checks and monthly project cost rollups.
 
 ## 4. API Surface
 
