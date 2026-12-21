@@ -323,7 +323,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
+        <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-[15px] font-bold text-white shadow-control">
               P
@@ -353,13 +353,13 @@ export default function Layout() {
             </button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 pb-2.5 sm:hidden">
+        <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2.5 sm:hidden">
           {items.map((item) => (
             <NavLinkItem key={item.to} item={item} />
           ))}
         </nav>
       </header>
-      <div className="mx-auto flex max-w-7xl gap-8 px-4 py-8 sm:px-8">
+      <div className="flex gap-8 px-4 py-8 sm:px-8">
         <aside className="hidden w-56 shrink-0 md:block">
           <nav className="sticky top-24 flex flex-col gap-1.5 rounded-card border border-border bg-surface p-2.5 shadow-card">
             {items.map((item) => (
