@@ -16,6 +16,8 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
+  Field,
+  Select,
   Skeleton,
   StatusBadge,
   TypeBadge,
@@ -475,6 +477,23 @@ function DashboardSkeleton() {
   );
 }
 
+const STATUS_OPTIONS: RequestStatus[] = [
+  "DRAFT",
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "PAID",
+];
+
+const RANGE_OPTIONS = [
+  { value: "all", label: "All time" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "90d", label: "Last 90 days" },
+  { value: "6m", label: "Last 6 months" },
+] as const;
+
+type RangeKey = (typeof RANGE_OPTIONS)[number]["value"];
+
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -484,6 +503,10 @@ export default function Dashboard() {
   const [rollup, setRollup] = useState<RollupResponse | null>(null);
   const [rollupLoading, setRollupLoading] = useState(true);
   const [rollupError, setRollupError] = useState<string | null>(null);
+  const [department, setDepartment] = useState("");
+  const [status, setStatus] = useState<RequestStatus | "">("");
+  const [range, setRange] = useState<RangeKey>("all");
+  const [project, setProject] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -502,9 +525,63 @@ export default function Dashboard() {
     };
   }, []);
 
+  const rangeStart = useMemo(() => {
+    if (range === "all") return null;
+    const days = range === "30d" ? 30 : range === "90d" ? 90 : 183;
+    return new Date(Date.now() - days * 86400000);
+  }, [range]);
+
+  const departmentOptions = useMemo(
+    () => [...new Set(requests.map((r) => r.department))].sort(),
+    [requests]
+  );
+
+  const projectOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          requests
+            .map((r) => r.projectId)
+            .filter((id): id is string => Boolean(id))
+        ),
+      ].sort(),
+    [requests]
+  );
+
+  const filtered = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          (!department || r.department === department) &&
+          (!status || r.status === status) &&
+          (!project || r.projectId === project) &&
+          (!rangeStart ||
+            new Date(r.createdAt).getTime() >= rangeStart.getTime())
+      ),
+    [requests, department, status, project, rangeStart]
+  );
+
+  const filtersActive = Boolean(
+    department || status || range !== "all" || project
+  );
+
+  function clearFilters() {
+    setDepartment("");
+    setStatus("");
+    setRange("all");
+    setProject("");
+  }
+
   useEffect(() => {
     let active = true;
-    getRollup()
+    setRollupLoading(true);
+    setRollupError(null);
+    getRollup({
+      department: department || undefined,
+      projectId: project || undefined,
+      status: status || undefined,
+      from: rangeStart ? rangeStart.toISOString() : undefined,
+    })
       .then((res) => {
         if (active) setRollup(res);
       })
@@ -517,11 +594,11 @@ export default function Dashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [department, project, status, rangeStart]);
 
-  const countBy = (status: RequestStatus) =>
-    requests.filter((r) => r.status === status).length;
-  const recent = [...requests]
+  const countBy = (target: RequestStatus) =>
+    filtered.filter((r) => r.status === target).length;
+  const recent = [...filtered]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 5);
   const canApprove = user?.role === "APPROVER" || user?.role === "ADMIN";
@@ -534,7 +611,7 @@ export default function Dashboard() {
     () => monthSeries.reduce((max, entry) => Math.max(max, entry.usd), 0),
     [monthSeries]
   );
-  const deptStats = useMemo(() => buildDeptStats(requests), [requests]);
+  const deptStats = useMemo(() => buildDeptStats(filtered), [filtered]);
   const currentMonthAnimated = useCountUp(rollup?.currentMonthUsd ?? 0);
 
   return (
@@ -559,11 +636,80 @@ export default function Dashboard() {
         <ErrorBanner message={error} />
       ) : (
         <div className="space-y-6">
+          <div className="animate-fade-up" style={{ animationDelay: "40ms" }}>
+            <Card className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-end gap-3">
+                <Field label="Department">
+                  <Select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                  >
+                    <option value="">All departments</option>
+                    {departmentOptions.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Status">
+                  <Select
+                    value={status}
+                    onChange={(e) =>
+                      setStatus(e.target.value as RequestStatus | "")
+                    }
+                  >
+                    <option value="">All statuses</option>
+                    {STATUS_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Period">
+                  <Select
+                    value={range}
+                    onChange={(e) => setRange(e.target.value as RangeKey)}
+                  >
+                    {RANGE_OPTIONS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Project">
+                  <Select
+                    value={project}
+                    onChange={(e) => setProject(e.target.value)}
+                  >
+                    <option value="">All projects</option>
+                    {projectOptions.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <div className="ml-auto flex items-center gap-3 self-end pb-1">
+                  <span className="text-xs text-ink-faint tabular-nums">
+                    {filtered.length} of {requests.length} requests
+                  </span>
+                  {filtersActive && (
+                    <Button variant="ghost" onClick={clearFilters}>
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </div>
           <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
             <div className="animate-fade-up" style={{ animationDelay: "60ms" }}>
               <StatCard
                 label="Total"
-                value={requests.length}
+                value={filtered.length}
                 valueClass="text-ink"
                 chipClass="bg-accent-soft text-accent-strong"
                 icon={<TotalIcon />}
@@ -619,7 +765,13 @@ export default function Dashboard() {
                     <ErrorBanner message={rollupError} />
                   </div>
                 ) : monthSeries.length === 0 || monthMax <= 0 ? (
-                  <NoDataBlock label="No project-tagged spend yet" />
+                  <NoDataBlock
+                    label={
+                      filtersActive
+                        ? "No spend matches the current filters"
+                        : "No project-tagged spend yet"
+                    }
+                  />
                 ) : (
                   <MonthlySpendChart data={monthSeries} />
                 )}
@@ -633,7 +785,9 @@ export default function Dashboard() {
                     : "Requests by department"}
                 </h2>
                 {!deptStats || deptStats.rows.length === 0 ? (
-                  <NoDataBlock label="No data yet" />
+                  <NoDataBlock
+                    label={filtersActive ? "No data for current filters" : "No data yet"}
+                  />
                 ) : (
                   <>
                     {!deptStats.singleCurrency && (
@@ -677,10 +831,20 @@ export default function Dashboard() {
               {recent.length === 0 ? (
                 <div className="p-6">
                   <EmptyState
-                    title="No requests yet"
-                    message="Create your first purchase request to get started."
+                    title={filtersActive ? "No matching requests" : "No requests yet"}
+                    message={
+                      filtersActive
+                        ? "No requests match the current filters."
+                        : "Create your first purchase request to get started."
+                    }
                     action={
-                      <Button onClick={() => navigate("/requests/new")}>New Request</Button>
+                      filtersActive ? (
+                        <Button variant="secondary" onClick={clearFilters}>
+                          Clear filters
+                        </Button>
+                      ) : (
+                        <Button onClick={() => navigate("/requests/new")}>New Request</Button>
+                      )
                     }
                   />
                 </div>
@@ -750,8 +914,16 @@ export default function Dashboard() {
               {rollup.projects.length === 0 ? (
                 <div className="mt-4">
                   <EmptyState
-                    title="No project-tagged requests yet"
-                    message="Tag requests with a project to see cost rollups here."
+                    title={
+                      filtersActive
+                        ? "No project-tagged spend in this view"
+                        : "No project-tagged requests yet"
+                    }
+                    message={
+                      filtersActive
+                        ? "Try widening the filters to see more rollup data."
+                        : "Tag requests with a project to see cost rollups here."
+                    }
                   />
                 </div>
               ) : (

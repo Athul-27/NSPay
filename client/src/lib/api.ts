@@ -260,8 +260,16 @@ export interface RollupResponse {
   currentMonthUsd: number;
 }
 
-export function getRollup(): Promise<RollupResponse> {
-  return request<RollupResponse>("/api/dashboard/rollup");
+export interface RollupParams {
+  department?: string;
+  projectId?: string;
+  status?: RequestStatus;
+  from?: string;
+  to?: string;
+}
+
+export function getRollup(params?: RollupParams): Promise<RollupResponse> {
+  return request<RollupResponse>(`/api/dashboard/rollup${toQuery(params)}`);
 }
 
 export function listNotifications(
