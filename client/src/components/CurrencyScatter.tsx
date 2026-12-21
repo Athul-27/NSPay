@@ -15,14 +15,41 @@ function mulberry32(seed: number): () => number {
 
 const SCATTER = (() => {
   const rand = mulberry32(20261221);
-  return Array.from({ length: 144 }, (_, i) => ({
-    sym: SYMBOLS[i % SYMBOLS.length],
-    left: rand() * 100,
-    top: rand() * 100,
-    size: 18 + rand() * 54,
-    rot: -28 + rand() * 56,
-    opacity: 0.08 + rand() * 0.08,
-  }));
+  const placed: { cx: number; cy: number; w: number; h: number }[] = [];
+  const items: {
+    sym: string;
+    left: number;
+    top: number;
+    size: number;
+    rot: number;
+    opacity: number;
+  }[] = [];
+  for (let i = 0; i < 144; i++) {
+    const size = 18 + rand() * 54;
+    const w = ((size * 0.72) / 1600) * 100;
+    const h = ((size * 1.15) / 900) * 100;
+    let spot: { cx: number; cy: number } | null = null;
+    for (let attempt = 0; attempt < 150 && spot === null; attempt++) {
+      const cx = rand() * 100;
+      const cy = rand() * 100;
+      const collides = placed.some(
+        (p) =>
+          Math.abs(cx - p.cx) * 2 < w + p.w && Math.abs(cy - p.cy) * 2 < h + p.h,
+      );
+      if (!collides) spot = { cx, cy };
+    }
+    if (spot === null) continue;
+    placed.push({ cx: spot.cx, cy: spot.cy, w, h });
+    items.push({
+      sym: SYMBOLS[i % SYMBOLS.length],
+      left: spot.cx,
+      top: spot.cy,
+      size,
+      rot: -28 + rand() * 56,
+      opacity: 0.08 + rand() * 0.08,
+    });
+  }
+  return items;
 })();
 
 export function CurrencyScatter() {
@@ -39,7 +66,7 @@ export function CurrencyScatter() {
             left: `${s.left}%`,
             top: `${s.top}%`,
             fontSize: `${s.size}px`,
-            transform: `rotate(${s.rot}deg)`,
+            transform: `translate(-50%, -50%) rotate(${s.rot}deg)`,
             opacity: s.opacity,
           }}
         >
