@@ -34,7 +34,7 @@ export function CurrencyScatter() {
       {SCATTER.map((s, i) => (
         <span
           key={i}
-          className="absolute font-semibold text-ink-faint"
+          className="absolute font-semibold text-accent"
           style={{
             left: `${s.left}%`,
             top: `${s.top}%`,
