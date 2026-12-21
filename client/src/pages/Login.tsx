@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Card, ErrorBanner, Field, Input } from "../components/ui";
+import { CurrencyScatter } from "../components/CurrencyScatter";
 import { useAuth } from "../context/AuthContext";
 import { errorMessage } from "../lib/api";
 
@@ -21,8 +22,9 @@ export default function Login() {
   const [pending, setPending] = useState(false);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <Card className="w-full max-w-md p-8 sm:p-10">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas p-4">
+      <CurrencyScatter />
+      <Card className="relative w-full max-w-md p-8 sm:p-10">
         <div className="mb-8 flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-lg font-bold text-white shadow-control">
             N
