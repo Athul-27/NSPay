@@ -327,16 +327,34 @@ export function ChatAssistant() {
         <aside
           role="dialog"
           aria-label="NSPay assistant"
-          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-surface shadow-2xl sm:max-w-sm"
+          className="animate-fade-up fixed bottom-5 right-4 z-50 flex h-[min(560px,calc(100dvh-6.5rem))] w-[calc(100vw-2rem)] max-w-[360px] flex-col overflow-hidden rounded-card border border-border bg-surface shadow-modal sm:right-6"
         >
-          <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
-            <div>
-              <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">
-                NSPay Assistant
-              </h2>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Describe what you need — I'll fill the request
-              </p>
+          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-white shadow-control">
+                <svg
+                  className="h-4.5 w-4.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.7}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+                  />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">
+                  NSPay Assistant
+                </h2>
+                <p className="mt-0.5 truncate text-xs text-ink-muted">
+                  Describe what you need — I'll fill the request
+                </p>
+              </div>
             </div>
             <button
               type="button"
