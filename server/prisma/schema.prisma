@@ -65,6 +65,8 @@ model PurchaseRequest {
   description   String
   amount        Decimal       @db.Decimal(14, 2)
   currency      String        @default("USD")
+  quantity      Int?
+  deadline      DateTime?
   projectId     String?
   department    String
   status        RequestStatus @default(DRAFT)

@@ -91,6 +91,8 @@ export interface PurchaseRequest {
   description: string;
   amount: number;
   currency: string;
+  quantity?: number | null;
+  deadline?: string | null;
   projectId: string | null;
   department: string;
   status: RequestStatus;

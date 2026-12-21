@@ -2,9 +2,10 @@ import type { Prisma, RequestType } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { toUsd } from "../lib/rates.js";
-import { evaluateBudget } from "./policy.js";
+import { evaluateBudget, type BudgetVerdict } from "./policy.js";
 import { currentStep } from "./approval.js";
 import { notify } from "./notifications.js";
+import { validateStatusTransition, type StatusTransition } from "./status.js";
 import type { AuthUser } from "../middleware/auth.js";
 
 export interface TravelInput {
@@ -24,10 +25,21 @@ export interface CreateRequestInput {
   description: string;
   amount: number;
   currency: string;
+  quantity?: number | null;
+  deadline?: Date | null;
   projectId?: string | null;
   department: string;
   travel?: TravelInput | null;
 }
+
+const REQUEST_INCLUDE = {
+  createdBy: { select: { id: true, name: true, email: true, department: true } },
+  approvalSteps: {
+    orderBy: { stepOrder: "asc" as const },
+    include: { approver: { select: { id: true, name: true } } },
+  },
+  travelRequest: { include: { reimbursements: { include: { receipts: true } } } },
+};
 
 function monthStart(): Date {
   const d = new Date();
@@ -47,22 +59,27 @@ function matchPolicy(
   );
 }
 
-export async function createAndSubmitRequest(input: CreateRequestInput, user: AuthUser) {
+async function checkBudget(
+  department: string,
+  type: RequestType,
+  amount: number,
+  currency: string
+): Promise<BudgetVerdict> {
   const start = monthStart();
   const [policies, monthRequests] = await Promise.all([
-    prisma.budgetPolicy.findMany({ where: { isActive: true, department: input.department } }),
+    prisma.budgetPolicy.findMany({ where: { isActive: true, department } }),
     prisma.purchaseRequest.findMany({
       where: {
-        department: input.department,
+        department,
         status: { in: ["PENDING", "APPROVED", "PAID"] },
         createdAt: { gte: start },
       },
     }),
   ]);
 
-  const policy = matchPolicy(policies, input.type);
+  const policy = matchPolicy(policies, type);
   const limitUsd = policy ? Number(policy.monthlyLimitUsd) : null;
-  const additionUsd = toUsd(input.amount, input.currency);
+  const additionUsd = toUsd(amount, currency);
   const spendUsd = monthRequests.reduce(
     (sum, r) => sum + toUsd(Number(r.amount), r.currency),
     0
@@ -75,6 +92,11 @@ export async function createAndSubmitRequest(input: CreateRequestInput, user: Au
       limitUsd: verdict.limitUsd,
     });
   }
+  return verdict;
+}
+
+export async function createAndSubmitRequest(input: CreateRequestInput, user: AuthUser) {
+  const verdict = await checkBudget(input.department, input.type, input.amount, input.currency);
 
   const template = await prisma.approvalTemplate.findFirst({
     where: { isActive: true, requestType: input.type },
@@ -88,6 +110,8 @@ export async function createAndSubmitRequest(input: CreateRequestInput, user: Au
       description: input.description,
       amount: input.amount,
       currency: input.currency,
+      quantity: input.quantity ?? null,
+      deadline: input.deadline ?? null,
       projectId: input.projectId ?? null,
       department: input.department,
       budgetWarning: verdict.warning,
@@ -146,6 +170,110 @@ export async function createAndSubmitRequest(input: CreateRequestInput, user: Au
   }
 
   return request;
+}
+
+export async function createDraftRequest(input: CreateRequestInput, user: AuthUser) {
+  return prisma.purchaseRequest.create({
+    data: {
+      type: input.type,
+      title: input.title,
+      description: input.description,
+      amount: input.amount,
+      currency: input.currency,
+      quantity: input.quantity ?? null,
+      deadline: input.deadline ?? null,
+      projectId: input.projectId ?? null,
+      department: input.department,
+      status: "DRAFT",
+      createdById: user.id,
+    },
+    include: REQUEST_INCLUDE,
+  });
+}
+
+export async function transitionRequestStatus(
+  requestId: string,
+  user: AuthUser,
+  next: StatusTransition
+) {
+  const request = await prisma.purchaseRequest.findUnique({
+    where: { id: requestId },
+    include: { approvalSteps: { orderBy: { stepOrder: "asc" } } },
+  });
+  if (!request) throw new AppError(404, "Request not found");
+  validateStatusTransition(request.status, next, user, request.createdById);
+
+  if (next === "PAID") {
+    const updated = await prisma.purchaseRequest.update({
+      where: { id: requestId },
+      data: { status: "PAID" },
+      include: REQUEST_INCLUDE,
+    });
+    await notify(
+      request.createdById,
+      "PAID",
+      "Request paid",
+      `"${request.title}" has been marked as paid.`
+    );
+    return updated;
+  }
+
+  const verdict = await checkBudget(
+    request.department,
+    request.type,
+    Number(request.amount),
+    request.currency
+  );
+
+  const template = await prisma.approvalTemplate.findFirst({
+    where: { isActive: true, requestType: request.type },
+    include: { steps: { orderBy: { stepOrder: "asc" } } },
+  });
+
+  const stepsTemplate =
+    request.approvalSteps.length === 0 && template !== null && template.steps.length > 0
+      ? template
+      : null;
+  const status = request.approvalSteps.length > 0 || template !== null ? "PENDING" : "APPROVED";
+
+  const updated = await prisma.purchaseRequest.update({
+    where: { id: requestId },
+    data: {
+      status,
+      budgetWarning: verdict.warning,
+      ...(stepsTemplate
+        ? {
+            approvalSteps: {
+              create: stepsTemplate.steps.map((s) => ({
+                approverId: s.approverId,
+                stepOrder: s.stepOrder,
+                templateId: stepsTemplate.id,
+              })),
+            },
+          }
+        : {}),
+    },
+    include: REQUEST_INCLUDE,
+  });
+
+  if (stepsTemplate) {
+    const first = stepsTemplate.steps[0];
+    await notify(
+      first.approverId,
+      "APPROVAL_REQUIRED",
+      "Approval needed",
+      `${user.name} submitted "${request.title}" (${request.type}) — you are step ${first.stepOrder}.`
+    );
+  } else if (status === "APPROVED") {
+    await notify(
+      request.createdById,
+      "AUTO_APPROVED",
+      "Request auto-approved",
+      `"${request.title}" had no active approval template and was auto-approved.`
+    );
+  }
+
+  return updated;
 }
 
 export async function decideRequest(

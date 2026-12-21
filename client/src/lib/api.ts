@@ -139,8 +139,11 @@ export interface CreateRequestInput {
   description: string;
   amount: number;
   currency: string;
+  quantity?: number | null;
+  deadline?: string | null;
   projectId?: string | null;
   department: string;
+  status?: "DRAFT";
 }
 
 export function createRequest(body: CreateRequestInput): Promise<{ request: PurchaseRequest }> {
@@ -162,6 +165,16 @@ export function approveRequest(id: string, comment?: string): Promise<DecisionRe
 export function rejectRequest(id: string, comment?: string): Promise<DecisionResponse> {
   return request<DecisionResponse>(`/api/requests/${id}/reject`, {
     body: comment ? { comment } : {},
+  });
+}
+
+export async function updateRequestStatus(
+  id: string,
+  status: "DRAFT" | "SUBMITTED" | "PAID"
+): Promise<{ request: PurchaseRequest }> {
+  return request<{ request: PurchaseRequest }>(`/api/requests/${id}/status`, {
+    method: "PATCH",
+    body: { status },
   });
 }
 

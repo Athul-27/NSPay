@@ -6,7 +6,7 @@ import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
 import { normalize } from "../lib/serialize.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { createAndSubmitRequest, decideRequest } from "../services/lifecycle.js";
+import { createAndSubmitRequest, createDraftRequest, decideRequest, transitionRequestStatus } from "../services/lifecycle.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -20,9 +20,16 @@ const createSchema = z.object({
     description: z.string().min(3).max(4000),
     amount: z.number().positive().max(100_000_000),
     currency: currencyEnum,
+    quantity: z.number().int().positive().max(1_000_000).nullish(),
+    deadline: z.coerce.date().nullish(),
     projectId: z.string().max(60).nullish(),
     department: z.string().min(2).max(80),
+    status: z.literal("DRAFT").nullish(),
   }),
+});
+
+const statusSchema = z.object({
+  status: z.enum(["DRAFT", "SUBMITTED", "PAID"]),
 });
 
 const listQuerySchema = z.object({
@@ -90,7 +97,10 @@ router.post("/", validate(createSchema), async (req, res, next) => {
     if (body.type === "TRAVEL") {
       throw new AppError(400, "Use POST /api/travel for travel requests");
     }
-    const request = await createAndSubmitRequest(body, req.user!);
+    const request =
+      body.status === "DRAFT"
+        ? await createDraftRequest(body, req.user!)
+        : await createAndSubmitRequest(body, req.user!);
     res.status(201).json({ request: normalize(request) });
   } catch (e) {
     next(e);
@@ -137,6 +147,23 @@ router.post("/:id/reject", validate(decisionSchema), async (req, res, next) => {
     const { body } = req.validated as { body: z.infer<typeof decisionSchema>["body"] };
     const result = await decideRequest(String(req.params.id), req.user!, "REJECTED", body.comment);
     res.json(result);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.patch("/:id/status", async (req, res, next) => {
+  try {
+    const parsed = statusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, "Validation failed", parsed.error.issues);
+    }
+    const request = await transitionRequestStatus(
+      String(req.params.id),
+      req.user!,
+      parsed.data.status
+    );
+    res.json({ request: normalize(request) });
   } catch (e) {
     next(e);
   }
