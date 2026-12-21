@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -16,7 +16,7 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
-  PageSpinner,
+  Skeleton,
   StatusBadge,
   TypeBadge,
 } from "../components/ui";
@@ -120,6 +120,267 @@ function ChartIcon() {
   );
 }
 
+const COUNT_UP_MS = 800;
+
+function useCountUp(target: number, duration: number = COUNT_UP_MS): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!Number.isFinite(target) || target <= 0) {
+      setValue(Number.isFinite(target) ? target : 0);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(target * eased);
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return value;
+}
+
+function formatCompact(value: number): string {
+  return new Intl.NumberFormat(undefined, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
+function monthLabel(key: string): string {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString(undefined, {
+    month: "short",
+  });
+}
+
+function buildMonthSeries(
+  projects: RollupResponse["projects"]
+): { month: string; usd: number }[] {
+  const totals = new Map<string, number>();
+  for (const project of projects) {
+    for (const entry of project.months) {
+      totals.set(entry.month, (totals.get(entry.month) ?? 0) + entry.usd);
+    }
+  }
+  if (totals.size === 0) return [];
+  const keys = [...totals.keys()].sort();
+  const [firstYear, firstMonth] = keys[0].split("-").map(Number);
+  const [lastYear, lastMonth] = keys[keys.length - 1].split("-").map(Number);
+  const series: { month: string; usd: number }[] = [];
+  let year = firstYear;
+  let month = firstMonth;
+  while (year < lastYear || (year === lastYear && month <= lastMonth)) {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    series.push({ month: key, usd: totals.get(key) ?? 0 });
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return series.slice(-12);
+}
+
+function barPath(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): string {
+  const radius = Math.max(0, Math.min(r, h, w / 2));
+  return [
+    `M${x} ${y + h}`,
+    `L${x} ${y + radius}`,
+    `Q${x} ${y} ${x + radius} ${y}`,
+    `L${x + w - radius} ${y}`,
+    `Q${x + w} ${y} ${x + w} ${y + radius}`,
+    `L${x + w} ${y + h}`,
+    "Z",
+  ].join(" ");
+}
+
+function MonthlySpendChart({
+  data,
+}: {
+  data: { month: string; usd: number }[];
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const max = Math.max(...data.map((entry) => entry.usd));
+  const width = 640;
+  const height = 240;
+  const padX = 6;
+  const padTop = 28;
+  const padBottom = 24;
+  const plotWidth = width - padX * 2;
+  const plotHeight = height - padTop - padBottom;
+  const baseline = height - padBottom;
+  const slot = plotWidth / data.length;
+  const barWidth = Math.min(slot * 0.58, 64);
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="mt-4 block h-auto w-full"
+      role="img"
+      aria-label="Monthly spend bar chart"
+    >
+      <line
+        x1={padX}
+        y1={baseline}
+        x2={width - padX}
+        y2={baseline}
+        className="stroke-border"
+        strokeWidth={1}
+      />
+      {data.map((entry, index) => {
+        const barHeight = max > 0 ? (entry.usd / max) * plotHeight : 0;
+        const x = padX + slot * index + (slot - barWidth) / 2;
+        const y = baseline - barHeight;
+        const isHovered = hovered === entry.month;
+        return (
+          <g
+            key={entry.month}
+            onMouseEnter={() => setHovered(entry.month)}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <rect
+              x={padX + slot * index}
+              y={0}
+              width={slot}
+              height={height}
+              fill="transparent"
+            />
+            <path
+              d={barPath(x, y, barWidth, barHeight, 6)}
+              className={isHovered ? "fill-accent-strong" : "fill-accent"}
+            >
+              <title>
+                {`${monthLabel(entry.month)}: ${formatMoney(entry.usd, "USD")}`}
+              </title>
+            </path>
+            <text
+              x={x + barWidth / 2}
+              y={baseline + 16}
+              textAnchor="middle"
+              fontSize={11}
+              className="fill-ink-faint"
+            >
+              {monthLabel(entry.month)}
+            </text>
+            {isHovered && (
+              <text
+                x={x + barWidth / 2}
+                y={y - 8}
+                textAnchor="middle"
+                fontSize={11}
+                fontWeight={600}
+                className="fill-ink"
+              >
+                {formatCompact(entry.usd)}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+interface DeptRow {
+  department: string;
+  value: number;
+  label: string;
+  tooltip: string;
+}
+
+const deptBarColors = ["bg-accent", "bg-info", "bg-success", "bg-warning"];
+
+function buildDeptStats(requests: PurchaseRequest[]): {
+  singleCurrency: string | null;
+  rows: DeptRow[];
+} | null {
+  if (requests.length === 0) return null;
+  const byDept = new Map<
+    string,
+    { count: number; totals: Map<string, number> }
+  >();
+  for (const r of requests) {
+    let entry = byDept.get(r.department);
+    if (!entry) {
+      entry = { count: 0, totals: new Map() };
+      byDept.set(r.department, entry);
+    }
+    entry.count += 1;
+    entry.totals.set(r.currency, (entry.totals.get(r.currency) ?? 0) + r.amount);
+  }
+  const currencies = [...new Set(requests.map((r) => r.currency))];
+  const singleCurrency = currencies.length === 1 ? currencies[0] : null;
+  const rows = [...byDept.entries()]
+    .map(([department, entry]) => {
+      const tooltip = [...entry.totals.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([currency, total]) => formatMoney(total, currency))
+        .join(" · ");
+      const value = singleCurrency
+        ? entry.totals.get(singleCurrency) ?? 0
+        : entry.count;
+      const label = singleCurrency
+        ? formatMoney(value, singleCurrency)
+        : `${entry.count} ${entry.count === 1 ? "request" : "requests"}`;
+      return { department, value, label, tooltip };
+    })
+    .sort((a, b) => b.value - a.value);
+  return { singleCurrency, rows };
+}
+
+function DepartmentBars({ rows }: { rows: DeptRow[] }) {
+  const max = rows.length > 0 ? rows[0].value : 0;
+  return (
+    <ul className="mt-5 space-y-4">
+      {rows.map((row, index) => {
+        const pct =
+          max > 0 && row.value > 0 ? Math.max((row.value / max) * 100, 2) : 0;
+        return (
+          <li key={row.department}>
+            <div className="flex items-center justify-between gap-3">
+              <span
+                className="truncate text-sm font-medium text-ink"
+                title={row.department}
+              >
+                {row.department}
+              </span>
+              <span
+                className="shrink-0 text-xs font-medium text-ink-muted tabular-nums"
+                title={row.tooltip}
+              >
+                {row.label}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-pill border border-border bg-surface-sunken">
+              <div
+                className={`h-full rounded-pill ${deptBarColors[index % deptBarColors.length]}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function NoDataBlock({ label }: { label: string }) {
+  return (
+    <div className="mt-4 flex h-44 items-center justify-center rounded-control border border-dashed border-border-strong bg-surface-sunken text-sm text-ink-faint">
+      {label}
+    </div>
+  );
+}
+
 function StatCard({
   label,
   value,
@@ -133,8 +394,9 @@ function StatCard({
   chipClass: string;
   icon: ReactNode;
 }) {
+  const animated = useCountUp(value);
   return (
-    <Card className="p-6">
+    <Card className="p-6 transition-all hover:-translate-y-0.5 hover:shadow-card">
       <div className="flex items-center gap-3">
         <span
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-control ${chipClass}`}
@@ -145,10 +407,71 @@ function StatCard({
           {label}
         </p>
       </div>
-      <p className={`mt-3 text-[28px] font-semibold tracking-[-0.02em] tabular-nums ${valueClass}`}>
-        {value}
+      <p
+        className={`mt-3 text-[28px] font-semibold tracking-[-0.02em] tabular-nums ${valueClass}`}
+      >
+        {Math.round(animated)}
       </p>
     </Card>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Card key={i} className="p-6">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-9 w-9 rounded-control" />
+              <Skeleton className="h-3.5 w-20" />
+            </div>
+            <Skeleton className="mt-3 h-8 w-14" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="p-6 lg:col-span-2">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="mt-5 h-48 w-full rounded-control" />
+        </Card>
+        <Card className="p-6">
+          <Skeleton className="h-4 w-36" />
+          <div className="mt-5 space-y-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i}>
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="mt-2 h-2.5 w-full rounded-pill" />
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <Card className="p-6">
+        <Skeleton className="h-4 w-24" />
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Skeleton className="h-10 w-32 rounded-control" />
+          <Skeleton className="h-10 w-36 rounded-control" />
+          <Skeleton className="h-10 w-24 rounded-control" />
+        </div>
+      </Card>
+      <Card>
+        <div className="border-b border-border px-5 py-4">
+          <Skeleton className="h-4 w-32" />
+        </div>
+        <ul className="divide-y divide-border">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <li
+              key={i}
+              className="flex items-center justify-between gap-3 px-5 py-4"
+            >
+              <Skeleton className="h-4 w-2/5" />
+              <Skeleton className="h-4 w-28" />
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
   );
 }
 
@@ -203,9 +526,20 @@ export default function Dashboard() {
     .slice(0, 5);
   const canApprove = user?.role === "APPROVER" || user?.role === "ADMIN";
 
+  const monthSeries = useMemo(
+    () => (rollup ? buildMonthSeries(rollup.projects) : []),
+    [rollup]
+  );
+  const monthMax = useMemo(
+    () => monthSeries.reduce((max, entry) => Math.max(max, entry.usd), 0),
+    [monthSeries]
+  );
+  const deptStats = useMemo(() => buildDeptStats(requests), [requests]);
+  const currentMonthAnimated = useCountUp(rollup?.currentMonthUsd ?? 0);
+
   return (
     <div className="space-y-6">
-      <div className="mb-8 flex items-center gap-3">
+      <div className="animate-fade-up mb-8 flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
           <DashboardIcon />
         </div>
@@ -220,170 +554,239 @@ export default function Dashboard() {
       </div>
 
       {loading ? (
-        <PageSpinner />
+        <DashboardSkeleton />
       ) : error ? (
         <ErrorBanner message={error} />
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
-            <StatCard
-              label="Total"
-              value={requests.length}
-              valueClass="text-ink"
-              chipClass="bg-accent-soft text-accent-strong"
-              icon={<TotalIcon />}
-            />
-            <StatCard
-              label="Pending"
-              value={countBy("PENDING")}
-              valueClass="text-warning"
-              chipClass="bg-warning-soft text-warning-strong"
-              icon={<ClockIcon />}
-            />
-            <StatCard
-              label="Approved"
-              value={countBy("APPROVED")}
-              valueClass="text-success"
-              chipClass="bg-success-soft text-success-strong"
-              icon={<CheckIcon />}
-            />
-            <StatCard
-              label="Rejected"
-              value={countBy("REJECTED")}
-              valueClass="text-danger"
-              chipClass="bg-danger-soft text-danger-strong"
-              icon={<RejectIcon />}
-            />
+            <div className="animate-fade-up" style={{ animationDelay: "60ms" }}>
+              <StatCard
+                label="Total"
+                value={requests.length}
+                valueClass="text-ink"
+                chipClass="bg-accent-soft text-accent-strong"
+                icon={<TotalIcon />}
+              />
+            </div>
+            <div className="animate-fade-up" style={{ animationDelay: "120ms" }}>
+              <StatCard
+                label="Pending"
+                value={countBy("PENDING")}
+                valueClass="text-warning"
+                chipClass="bg-warning-soft text-warning-strong"
+                icon={<ClockIcon />}
+              />
+            </div>
+            <div className="animate-fade-up" style={{ animationDelay: "180ms" }}>
+              <StatCard
+                label="Approved"
+                value={countBy("APPROVED")}
+                valueClass="text-success"
+                chipClass="bg-success-soft text-success-strong"
+                icon={<CheckIcon />}
+              />
+            </div>
+            <div className="animate-fade-up" style={{ animationDelay: "240ms" }}>
+              <StatCard
+                label="Rejected"
+                value={countBy("REJECTED")}
+                valueClass="text-danger"
+                chipClass="bg-danger-soft text-danger-strong"
+                icon={<RejectIcon />}
+              />
+            </div>
           </div>
 
-          <Card className="p-6">
-            <h2 className="mb-5 text-[15px] font-semibold text-ink">
-              Quick actions
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={() => navigate("/requests/new")}>New Request</Button>
-              {canApprove && (
-                <Button variant="secondary" onClick={() => navigate("/approvals")}>
-                  Approval queue
-                </Button>
-              )}
-              <Button variant="secondary" onClick={() => navigate("/travel")}>
-                Travel
-              </Button>
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div
+              className="animate-fade-up lg:col-span-2"
+              style={{ animationDelay: "300ms" }}
+            >
+              <Card className="h-full p-6">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-[15px] font-semibold text-ink">
+                    Monthly spend
+                  </h2>
+                  <span className="text-xs text-ink-faint">
+                    Project-tagged · USD
+                  </span>
+                </div>
+                {rollupLoading ? (
+                  <Skeleton className="mt-5 h-48 w-full rounded-control" />
+                ) : rollupError ? (
+                  <div className="mt-4">
+                    <ErrorBanner message={rollupError} />
+                  </div>
+                ) : monthSeries.length === 0 || monthMax <= 0 ? (
+                  <NoDataBlock label="No project-tagged spend yet" />
+                ) : (
+                  <MonthlySpendChart data={monthSeries} />
+                )}
+              </Card>
             </div>
-          </Card>
+            <div className="animate-fade-up" style={{ animationDelay: "360ms" }}>
+              <Card className="h-full p-6">
+                <h2 className="text-[15px] font-semibold text-ink">
+                  {deptStats?.singleCurrency
+                    ? "Spend by department"
+                    : "Requests by department"}
+                </h2>
+                {!deptStats || deptStats.rows.length === 0 ? (
+                  <NoDataBlock label="No data yet" />
+                ) : (
+                  <>
+                    {!deptStats.singleCurrency && (
+                      <p className="mt-1 text-xs text-ink-faint">
+                        Mixed currencies — showing request counts
+                      </p>
+                    )}
+                    <DepartmentBars rows={deptStats.rows} />
+                  </>
+                )}
+              </Card>
+            </div>
+          </div>
 
-          <Card>
-            <div className="border-b border-border px-5 py-4">
-              <h2 className="text-[15px] font-semibold text-ink">
-                Recent requests
+          <div className="animate-fade-up" style={{ animationDelay: "420ms" }}>
+            <Card className="p-6">
+              <h2 className="mb-5 text-[15px] font-semibold text-ink">
+                Quick actions
               </h2>
-            </div>
-            {recent.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  title="No requests yet"
-                  message="Create your first purchase request to get started."
-                  action={
-                    <Button onClick={() => navigate("/requests/new")}>New Request</Button>
-                  }
-                />
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={() => navigate("/requests/new")}>New Request</Button>
+                {canApprove && (
+                  <Button variant="secondary" onClick={() => navigate("/approvals")}>
+                    Approval queue
+                  </Button>
+                )}
+                <Button variant="secondary" onClick={() => navigate("/travel")}>
+                  Travel
+                </Button>
               </div>
-            ) : (
-              <ul className="divide-y divide-border">
-                {recent.map((r) => (
-                  <li key={r.id}>
-                    <Link
-                      to={`/requests/${r.id}`}
-                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-surface-sunken/60"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-medium text-ink">
-                          {r.title}
+            </Card>
+          </div>
+
+          <div className="animate-fade-up" style={{ animationDelay: "480ms" }}>
+            <Card>
+              <div className="border-b border-border px-5 py-4">
+                <h2 className="text-[15px] font-semibold text-ink">
+                  Recent requests
+                </h2>
+              </div>
+              {recent.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    title="No requests yet"
+                    message="Create your first purchase request to get started."
+                    action={
+                      <Button onClick={() => navigate("/requests/new")}>New Request</Button>
+                    }
+                  />
+                </div>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {recent.map((r) => (
+                    <li key={r.id}>
+                      <Link
+                        to={`/requests/${r.id}`}
+                        className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-surface-sunken/60"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-medium text-ink">
+                            {r.title}
+                          </span>
+                          <TypeBadge type={r.type} />
+                          <StatusBadge status={r.status} />
                         </span>
-                        <TypeBadge type={r.type} />
-                        <StatusBadge status={r.status} />
-                      </span>
-                      <span className="flex items-center gap-4">
-                        <span className="text-sm font-medium text-ink tabular-nums">
-                          {formatMoney(r.amount, r.currency)}
+                        <span className="flex items-center gap-4">
+                          <span className="text-sm font-medium text-ink tabular-nums">
+                            {formatMoney(r.amount, r.currency)}
+                          </span>
+                          <span className="text-xs text-ink-faint">
+                            {formatDate(r.createdAt)}
+                          </span>
                         </span>
-                        <span className="text-xs text-ink-faint">
-                          {formatDate(r.createdAt)}
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
         </div>
       )}
 
-      <Card className="p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
-            <ChartIcon />
+      <div className="animate-fade-up" style={{ animationDelay: "540ms" }}>
+        <Card className="p-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+              <ChartIcon />
+            </div>
+            <h2 className="text-[15px] font-semibold text-ink">
+              Monthly project cost
+            </h2>
           </div>
-          <h2 className="text-[15px] font-semibold text-ink">
-            Monthly project cost
-          </h2>
-        </div>
-        {rollupLoading ? (
-          <div className="mt-4 flex items-center gap-2 text-sm text-ink-faint">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-accent" />
-            Loading…
-          </div>
-        ) : rollupError ? (
-          <div className="mt-4">
-            <ErrorBanner message={rollupError} />
-          </div>
-        ) : rollup ? (
-          <>
-            <p className="mt-4 text-3xl font-semibold tracking-[-0.02em] tabular-nums text-ink">
-              {formatMoney(rollup.currentMonthUsd, "USD")}
-            </p>
-            <p className="mt-0.5 text-xs text-ink-faint">spent this month</p>
-            {rollup.projects.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState
-                  title="No project-tagged requests yet"
-                  message="Tag requests with a project to see cost rollups here."
-                />
+          {rollupLoading ? (
+            <div className="mt-4">
+              <Skeleton className="h-9 w-44" />
+              <Skeleton className="mt-2 h-3 w-28" />
+              <div className="mt-5 space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-2/3" />
               </div>
-            ) : (
-              <ul className="mt-5 divide-y divide-border">
-                {rollup.projects.map((p) => (
-                  <li
-                    key={p.projectId}
-                    className="flex flex-wrap items-center justify-between gap-2 py-4"
-                  >
-                    <span className="text-sm font-medium text-ink">
-                      {p.projectId}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-4">
-                      <span className="text-sm font-medium text-ink tabular-nums">
-                        {formatMoney(p.currentMonthUsd, "USD")}{" "}
-                        <span className="font-normal text-ink-muted">
-                          this month
+            </div>
+          ) : rollupError ? (
+            <div className="mt-4">
+              <ErrorBanner message={rollupError} />
+            </div>
+          ) : rollup ? (
+            <>
+              <p className="mt-4 text-3xl font-semibold tracking-[-0.02em] tabular-nums text-ink">
+                {formatMoney(currentMonthAnimated, "USD")}
+              </p>
+              <p className="mt-0.5 text-xs text-ink-faint">spent this month</p>
+              {rollup.projects.length === 0 ? (
+                <div className="mt-4">
+                  <EmptyState
+                    title="No project-tagged requests yet"
+                    message="Tag requests with a project to see cost rollups here."
+                  />
+                </div>
+              ) : (
+                <ul className="mt-5 divide-y divide-border">
+                  {rollup.projects.map((p) => (
+                    <li
+                      key={p.projectId}
+                      className="flex flex-wrap items-center justify-between gap-2 py-4"
+                    >
+                      <span className="text-sm font-medium text-ink">
+                        {p.projectId}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-4">
+                        <span className="text-sm font-medium text-ink tabular-nums">
+                          {formatMoney(p.currentMonthUsd, "USD")}{" "}
+                          <span className="font-normal text-ink-muted">
+                            this month
+                          </span>
+                        </span>
+                        <span className="text-sm text-ink-muted tabular-nums">
+                          {formatMoney(p.totalUsd, "USD")}{" "}
+                          <span className="text-ink-faint">total</span>
+                        </span>
+                        <span className="text-xs text-ink-faint">
+                          {p.count} {p.count === 1 ? "request" : "requests"}
                         </span>
                       </span>
-                      <span className="text-sm text-ink-muted tabular-nums">
-                        {formatMoney(p.totalUsd, "USD")}{" "}
-                        <span className="text-ink-faint">total</span>
-                      </span>
-                      <span className="text-xs text-ink-faint">
-                        {p.count} {p.count === 1 ? "request" : "requests"}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        ) : null}
-      </Card>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : null}
+        </Card>
+      </div>
     </div>
   );
 }

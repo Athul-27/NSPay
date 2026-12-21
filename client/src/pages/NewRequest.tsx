@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { createRequest, errorMessage, intake } from "../lib/api";
 import type { IntakeResult, RequestType } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../components/Toast";
 import { Button, Card, ErrorBanner, Field, Input, Select, Textarea } from "../components/ui";
 
 const TYPES: RequestType[] = ["MATERIAL", "SERVICE", "TRAVEL", "MISC"];
@@ -14,6 +15,8 @@ interface FormState {
   description: string;
   amount: string;
   currency: string;
+  quantity: string;
+  deadline: string;
   department: string;
   projectId: string;
 }
@@ -59,6 +62,7 @@ function InfoIcon() {
 export default function NewRequest() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const [prompt, setPrompt] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<IntakeResult | null>(null);
@@ -69,10 +73,12 @@ export default function NewRequest() {
     description: "",
     amount: "",
     currency: "USD",
+    quantity: "",
+    deadline: "",
     department: user?.department ?? "",
     projectId: "",
   });
-  const [submitting, setSubmitting] = useState(false);
+  const [saving, setSaving] = useState<"submit" | "draft" | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -98,6 +104,9 @@ export default function NewRequest() {
         department: r.department && r.department !== "General" ? r.department : f.department,
         amount: r.amount !== null ? String(r.amount) : f.amount,
         currency: r.currency ?? f.currency,
+        quantity: r.quantity !== null ? String(r.quantity) : f.quantity,
+        deadline:
+          r.deadline !== null && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? r.deadline : f.deadline,
       }));
     } catch (e) {
       setIntakeError(errorMessage(e));
@@ -106,37 +115,80 @@ export default function NewRequest() {
     }
   }
 
-  async function submit() {
-    setSubmitError(null);
+  function validate(): string | null {
     if (
       form.title.trim().length === 0 ||
       form.description.trim().length === 0 ||
       form.amount.trim().length === 0
     ) {
-      setSubmitError("Title, description and amount are required.");
-      return;
+      return "Title, description and amount are required.";
     }
     const amount = Number(form.amount);
     if (!Number.isFinite(amount) || amount < 0) {
-      setSubmitError("Amount must be a number greater than or equal to 0.");
+      return "Amount must be a number greater than or equal to 0.";
+    }
+    if (form.quantity.trim().length > 0) {
+      const quantity = Number(form.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        return "Quantity must be a positive whole number.";
+      }
+    }
+    return null;
+  }
+
+  function buildPayload() {
+    return {
+      type: form.type,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      amount: Number(form.amount),
+      currency: form.currency,
+      department: form.department.trim(),
+      projectId: form.projectId.trim() || undefined,
+      quantity: form.quantity.trim().length > 0 ? Number(form.quantity) : null,
+      deadline: form.deadline.trim().length > 0 ? form.deadline : null,
+    };
+  }
+
+  async function submit() {
+    setSubmitError(null);
+    const validationError = validate();
+    if (validationError) {
+      setSubmitError(validationError);
       return;
     }
-    setSubmitting(true);
+    setSaving("submit");
     try {
-      const res = await createRequest({
-        type: form.type,
-        title: form.title.trim(),
-        description: form.description.trim(),
-        amount,
-        currency: form.currency,
-        department: form.department.trim(),
-        projectId: form.projectId.trim() || undefined,
-      });
+      const res = await createRequest(buildPayload());
+      toast.success("Request submitted");
       navigate(`/requests/${res.request.id}`);
     } catch (e) {
-      setSubmitError(errorMessage(e));
+      const message = errorMessage(e);
+      setSubmitError(message);
+      toast.error(message);
     } finally {
-      setSubmitting(false);
+      setSaving(null);
+    }
+  }
+
+  async function saveDraft() {
+    setSubmitError(null);
+    const validationError = validate();
+    if (validationError) {
+      setSubmitError(validationError);
+      return;
+    }
+    setSaving("draft");
+    try {
+      await createRequest({ ...buildPayload(), status: "DRAFT" });
+      toast.success("Draft saved");
+      navigate("/requests");
+    } catch (e) {
+      const message = errorMessage(e);
+      setSubmitError(message);
+      toast.error(message);
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -314,6 +366,23 @@ export default function NewRequest() {
                 ))}
               </Select>
             </Field>
+            <Field label="Quantity">
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                value={form.quantity}
+                onChange={(e) => set("quantity", e.target.value)}
+                placeholder="e.g. 5"
+              />
+            </Field>
+            <Field label="Deadline">
+              <Input
+                type="date"
+                value={form.deadline}
+                onChange={(e) => set("deadline", e.target.value)}
+              />
+            </Field>
             <Field label="Department">
               <Input
                 value={form.department}
@@ -347,8 +416,15 @@ export default function NewRequest() {
             </div>
           ) : (
             <div className="mt-8 flex justify-end gap-3 border-t border-border pt-5">
-              <Button onClick={() => void submit()} disabled={submitting}>
-                {submitting ? "Submitting..." : "Submit for approval"}
+              <Button
+                variant="secondary"
+                onClick={() => void saveDraft()}
+                disabled={saving !== null}
+              >
+                {saving === "draft" ? "Saving draft..." : "Save as draft"}
+              </Button>
+              <Button onClick={() => void submit()} disabled={saving !== null}>
+                {saving === "submit" ? "Submitting..." : "Submit for approval"}
               </Button>
             </div>
           )}

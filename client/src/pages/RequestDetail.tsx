@@ -8,6 +8,7 @@ import {
   formatMoney,
   getRequest,
   rejectRequest,
+  updateRequestStatus,
 } from "../lib/api";
 import type { PurchaseRequest } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
@@ -17,12 +18,13 @@ import {
   ErrorBanner,
   Field,
   Modal,
-  PageSpinner,
+  Skeleton,
   StatusBadge,
   Textarea,
   TypeBadge,
   WarningBanner,
 } from "../components/ui";
+import { useToast } from "../components/Toast";
 
 type Decision = "APPROVE" | "REJECT";
 
@@ -46,22 +48,57 @@ function RequestIcon() {
   );
 }
 
-function stepDotClass(status: string): string {
-  switch (status) {
-    case "APPROVED":
-      return "bg-success";
-    case "REJECTED":
-      return "bg-danger";
-    case "SKIPPED":
-      return "bg-ink-faint";
-    default:
-      return "bg-warning ring-4 ring-warning-soft";
+function StepCircle({ status }: { status: string }) {
+  const base =
+    "relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full";
+  if (status === "APPROVED") {
+    return (
+      <span className={`${base} bg-success text-white`}>
+        <svg
+          className="h-3.5 w-3.5"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.2}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="m5 10.5 3.5 3.5L15 7" />
+        </svg>
+      </span>
+    );
   }
+  if (status === "REJECTED") {
+    return (
+      <span className={`${base} bg-danger text-white`}>
+        <svg
+          className="h-3.5 w-3.5"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.2}
+        >
+          <path strokeLinecap="round" d="m6 6 8 8M14 6l-8 8" />
+        </svg>
+      </span>
+    );
+  }
+  if (status === "SKIPPED") {
+    return (
+      <span className={`${base} border-2 border-border bg-surface opacity-70`} />
+    );
+  }
+  return (
+    <span
+      className={`${base} border-2 border-accent bg-surface ring-4 ring-accent-soft`}
+    >
+      <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+    </span>
+  );
 }
 
 export default function RequestDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const toast = useToast();
   const [request, setRequest] = useState<PurchaseRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +107,7 @@ export default function RequestDetail() {
   const [acting, setActing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [recorded, setRecorded] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   const load = useCallback(
     async (silent = false) => {
@@ -126,7 +164,62 @@ export default function RequestDetail() {
     }
   }
 
-  if (loading) return <PageSpinner />;
+  async function changeStatus(next: "SUBMITTED" | "PAID") {
+    if (!request || statusBusy) return;
+    setStatusBusy(true);
+    try {
+      await updateRequestStatus(request.id, next);
+      toast.success(
+        next === "SUBMITTED"
+          ? "Request submitted for approval"
+          : "Marked as paid"
+      );
+      await load(true);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="mb-8 flex items-start gap-3">
+          <Skeleton className="h-11 w-11 shrink-0 rounded-control" />
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <Skeleton className="h-7 w-2/3 max-w-md" />
+            <Skeleton className="h-4 w-1/2 max-w-xs" />
+          </div>
+        </div>
+        <Card className="p-6">
+          <Skeleton className="h-5 w-36" />
+          <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card className="p-6">
+          <Skeleton className="h-5 w-32" />
+          <div className="mt-6 space-y-6">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex gap-4">
+                <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-4 w-56" />
+                  <Skeleton className="h-3 w-36" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    );
+  }
   if (error) return <ErrorBanner message={error} />;
   if (!request) return null;
 
@@ -135,6 +228,12 @@ export default function RequestDetail() {
   );
   const currentStep = request.approvalSteps.find((s) => s.status === "PENDING");
   const isOwner = user?.id === request.createdBy.id;
+  const isAdmin = user?.role === "ADMIN";
+  const canSubmit = isOwner && request.status === "DRAFT";
+  const canMarkPaid = isAdmin && request.status === "APPROVED";
+  const orderedSteps = [...request.approvalSteps].sort(
+    (a, b) => a.stepOrder - b.stepOrder
+  );
   const travel = request.travelRequest;
 
   return (
@@ -195,6 +294,22 @@ export default function RequestDetail() {
             <dt className="text-xs text-ink-faint">Department</dt>
             <dd className="mt-1 text-sm text-ink">{request.department}</dd>
           </div>
+          {request.quantity != null && (
+            <div>
+              <dt className="text-xs text-ink-faint">Quantity</dt>
+              <dd className="mt-1 text-sm text-ink tabular-nums">
+                {request.quantity}
+              </dd>
+            </div>
+          )}
+          {request.deadline && (
+            <div>
+              <dt className="text-xs text-ink-faint">Deadline</dt>
+              <dd className="mt-1 text-sm text-ink">
+                {formatDate(request.deadline)}
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="text-xs text-ink-faint">Project</dt>
             <dd className="mt-1 text-sm text-ink">{request.projectId ?? "—"}</dd>
@@ -280,33 +395,29 @@ export default function RequestDetail() {
         <h2 className="mb-5 text-[15px] font-semibold text-ink">
           Approval chain
         </h2>
-        {request.approvalSteps.length === 0 ? (
+        {request.status === "DRAFT" && orderedSteps.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            Draft — not yet submitted for approval
+          </p>
+        ) : orderedSteps.length === 0 ? (
           <p className="text-sm text-ink-muted">No approval steps configured.</p>
         ) : (
           <ol>
-            {request.approvalSteps.map((step, i) => (
-              <li
-                key={step.id}
-                className="relative flex gap-3.5 py-4"
-              >
-                {i < request.approvalSteps.length - 1 && (
+            {orderedSteps.map((step, i) => (
+              <li key={step.id} className="relative flex gap-4 pb-7 last:pb-0">
+                {i < orderedSteps.length - 1 && (
                   <span
                     aria-hidden="true"
-                    className="absolute -bottom-[22px] left-[6px] top-[34px] w-px bg-border"
+                    className={`absolute bottom-0 left-[13px] top-8 w-0.5 ${
+                      step.status === "APPROVED" ? "bg-success" : "bg-border"
+                    }`}
                   />
                 )}
-                <span
-                  className={`relative mt-1.5 h-3 w-3 shrink-0 rounded-full ${stepDotClass(
-                    step.status,
-                  )}`}
-                />
-                <div className="min-w-0 flex-1">
+                <StepCircle status={step.status} />
+                <div className="min-w-0 flex-1 pt-1">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-                      Step {step.stepOrder}
-                    </span>
                     <span className="text-sm font-medium text-ink">
-                      {step.approver.name}
+                      Step {step.stepOrder} — {step.approver.name}
                     </span>
                     <StatusBadge status={step.status} />
                     {step.decidedAt && (
@@ -342,6 +453,29 @@ export default function RequestDetail() {
         <p className="text-sm text-ink-muted">
           Awaiting approval from {currentStep.approver.name}
         </p>
+      )}
+
+      {(canSubmit || canMarkPaid) && (
+        <Card className="p-6">
+          <div className="flex flex-wrap gap-3">
+            {canSubmit && (
+              <Button
+                onClick={() => void changeStatus("SUBMITTED")}
+                disabled={statusBusy}
+              >
+                {statusBusy ? "Submitting…" : "Submit for approval"}
+              </Button>
+            )}
+            {canMarkPaid && (
+              <Button
+                onClick={() => void changeStatus("PAID")}
+                disabled={statusBusy}
+              >
+                {statusBusy ? "Marking as paid…" : "Mark as paid"}
+              </Button>
+            )}
+          </div>
+        </Card>
       )}
 
       <Modal

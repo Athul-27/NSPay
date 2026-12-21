@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   errorMessage,
@@ -20,8 +20,8 @@ import {
   ErrorBanner,
   Field,
   Input,
-  PageSpinner,
   Select,
+  Skeleton,
   StatusBadge,
   TypeBadge,
 } from "../components/ui";
@@ -29,6 +29,89 @@ import {
 const TYPES: RequestType[] = ["MATERIAL", "SERVICE", "TRAVEL", "MISC"];
 const STATUSES: RequestStatus[] = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PAID"];
 const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
+const DEPARTMENTS = ["Engineering", "Sales", "Marketing", "Finance", "HR", "Operations"];
+
+type SortKey = "type" | "status" | "amount" | "createdAt";
+type SortDir = "asc" | "desc";
+type SortState = { key: SortKey; dir: SortDir };
+
+const headCellClass =
+  "sticky top-16 z-10 border-b border-border bg-surface-sunken px-5 py-3 text-[11px] font-medium uppercase tracking-wide";
+
+function compareRequests(a: PurchaseRequest, b: PurchaseRequest, key: SortKey): number {
+  if (key === "amount") return (a.amount ?? 0) - (b.amount ?? 0);
+  if (key === "createdAt") {
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  }
+  if (key === "status") return a.status.localeCompare(b.status);
+  return a.type.localeCompare(b.type);
+}
+
+function SortCaret({ dir }: { dir: SortDir | null }) {
+  if (!dir) {
+    return (
+      <svg
+        className="h-3 w-3 text-ink-faint"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+      >
+        <path strokeLinecap="round" strokeLinejoin="round" d="m7 7.5 3-3 3 3m-6 5 3 3 3-3" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="h-3 w-3 text-accent"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      {dir === "asc" ? (
+        <path strokeLinecap="round" strokeLinejoin="round" d="m6 12 4-4 4 4" />
+      ) : (
+        <path strokeLinecap="round" strokeLinejoin="round" d="m6 8 4 4 4-4" />
+      )}
+    </svg>
+  );
+}
+
+function SortableHead({
+  label,
+  column,
+  sort,
+  onSort,
+  align = "left",
+}: {
+  label: string;
+  column: SortKey;
+  sort: SortState | null;
+  onSort: (key: SortKey) => void;
+  align?: "left" | "right";
+}) {
+  const activeDir = sort && sort.key === column ? sort.dir : null;
+  return (
+    <th
+      aria-sort={
+        activeDir === "asc" ? "ascending" : activeDir === "desc" ? "descending" : undefined
+      }
+      className={`${headCellClass} ${align === "right" ? "text-right" : "text-left"}`}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={`inline-flex items-center gap-1.5 rounded-sm text-[11px] font-medium uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          activeDir ? "text-accent" : "text-ink-faint hover:text-ink"
+        }`}
+      >
+        {label}
+        <SortCaret dir={activeDir} />
+      </button>
+    </th>
+  );
+}
 
 function RequestsIcon() {
   return (
@@ -57,6 +140,7 @@ export default function Requests() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortState | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -77,6 +161,14 @@ export default function Requests() {
     };
   }, [filters]);
 
+  const sortedRequests = useMemo(() => {
+    if (!sort) return requests;
+    return [...requests].sort((a, b) => {
+      const cmp = compareRequests(a, b, sort.key);
+      return sort.dir === "asc" ? cmp : -cmp;
+    });
+  }, [requests, sort]);
+
   function applySearch() {
     setFilters((f) => ({ ...f, q: search.trim() || undefined }));
   }
@@ -84,12 +176,32 @@ export default function Requests() {
   function clearFilters() {
     setSearch("");
     setFilters({});
+    setSort(null);
   }
 
   function handleExport(format: "xlsx" | "pdf") {
     setExportError(null);
     exportRequests(format, filters).catch((e) => {
       setExportError(errorMessage(e));
+    });
+  }
+
+  function toggleSort(key: SortKey) {
+    setSort((s) => {
+      if (!s || s.key !== key) return { key, dir: "asc" };
+      return s.dir === "asc" ? { key, dir: "desc" } : null;
+    });
+  }
+
+  function updateDate(key: "from" | "to", value: string) {
+    const cleaned = value || undefined;
+    setFilters((f) => {
+      const from = key === "from" ? cleaned : f.from;
+      const to = key === "to" ? cleaned : f.to;
+      if (from && to && from > to) {
+        return { ...f, from: to, to: from };
+      }
+      return { ...f, from, to };
     });
   }
 
@@ -195,6 +307,35 @@ export default function Requests() {
               ))}
             </Select>
           </Field>
+          <Field label="Department">
+            <Select
+              value={filters.department ?? ""}
+              onChange={(e) =>
+                setFilters((f) => ({ ...f, department: e.target.value || undefined }))
+              }
+            >
+              <option value="">All departments</option>
+              {DEPARTMENTS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="From">
+            <Input
+              type="date"
+              value={filters.from ?? ""}
+              onChange={(e) => updateDate("from", e.target.value)}
+            />
+          </Field>
+          <Field label="To">
+            <Input
+              type="date"
+              value={filters.to ?? ""}
+              onChange={(e) => updateDate("to", e.target.value)}
+            />
+          </Field>
           <div className="flex items-end">
             <Button type="button" variant="ghost" onClick={clearFilters}>
               Clear
@@ -203,11 +344,9 @@ export default function Requests() {
         </form>
       </Card>
 
-      {loading ? (
-        <PageSpinner />
-      ) : error ? (
+      {error ? (
         <ErrorBanner message={error} />
-      ) : requests.length === 0 ? (
+      ) : !loading && requests.length === 0 ? (
         <EmptyState
           title="No requests found"
           message="No purchase requests match your filters."
@@ -217,49 +356,77 @@ export default function Requests() {
         />
       ) : (
         <Card>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-clip">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-y border-border bg-surface-sunken text-left">
-                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Title</th>
-                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Type</th>
-                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Status</th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-ink-faint">Amount</th>
-                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Department</th>
-                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Requester</th>
-                  <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-ink-faint">Created</th>
+                <tr>
+                  <th className={`${headCellClass} text-left text-ink-faint`}>Title</th>
+                  <SortableHead label="Type" column="type" sort={sort} onSort={toggleSort} />
+                  <SortableHead label="Status" column="status" sort={sort} onSort={toggleSort} />
+                  <SortableHead label="Amount" column="amount" sort={sort} onSort={toggleSort} align="right" />
+                  <th className={`${headCellClass} text-left text-ink-faint`}>Department</th>
+                  <th className={`${headCellClass} text-left text-ink-faint`}>Requester</th>
+                  <SortableHead label="Created" column="createdAt" sort={sort} onSort={toggleSort} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {requests.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="transition-colors hover:bg-surface-sunken/60"
-                  >
-                    <td className="px-5 py-4 text-sm">
-                      <Link
-                        to={`/requests/${r.id}`}
-                        className="font-medium text-accent hover:text-accent-strong"
-                      >
-                        {r.title}
-                      </Link>
-                    </td>
-                    <td className="px-5 py-4 text-sm">
-                      <TypeBadge type={r.type} />
-                    </td>
-                    <td className="px-5 py-4 text-sm">
-                      <StatusBadge status={r.status} />
-                    </td>
-                    <td className="px-5 py-4 text-right text-sm font-medium text-ink tabular-nums">
-                      {formatMoney(r.amount, r.currency)}
-                    </td>
-                    <td className="px-5 py-4 text-sm text-ink-muted">{r.department}</td>
-                    <td className="px-5 py-4 text-sm text-ink-muted">{r.createdBy.name}</td>
-                    <td className="px-5 py-4 text-sm text-ink-muted">
-                      {formatDate(r.createdAt)}
-                    </td>
-                  </tr>
-                ))}
+                {loading ? (
+                  Array.from({ length: 7 }).map((_, i) => (
+                    <tr key={i} aria-hidden="true">
+                      <td className="px-5 py-4">
+                        <Skeleton className="h-4 w-44" />
+                      </td>
+                      <td className="px-5 py-4">
+                        <Skeleton className="h-6 w-20" />
+                      </td>
+                      <td className="px-5 py-4">
+                        <Skeleton className="h-6 w-24" />
+                      </td>
+                      <td className="px-5 py-4">
+                        <Skeleton className="ml-auto h-4 w-24" />
+                      </td>
+                      <td className="px-5 py-4">
+                        <Skeleton className="h-4 w-24" />
+                      </td>
+                      <td className="px-5 py-4">
+                        <Skeleton className="h-4 w-28" />
+                      </td>
+                      <td className="px-5 py-4">
+                        <Skeleton className="h-4 w-20" />
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  sortedRequests.map((r) => (
+                    <tr
+                      key={r.id}
+                      className="transition-colors hover:bg-surface-sunken"
+                    >
+                      <td className="px-5 py-4 text-sm">
+                        <Link
+                          to={`/requests/${r.id}`}
+                          className="font-medium text-accent hover:text-accent-strong"
+                        >
+                          {r.title}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-4 text-sm">
+                        <TypeBadge type={r.type} />
+                      </td>
+                      <td className="px-5 py-4 text-sm">
+                        <StatusBadge status={r.status} />
+                      </td>
+                      <td className="px-5 py-4 text-right text-sm font-medium text-ink tabular-nums">
+                        {formatMoney(r.amount, r.currency)}
+                      </td>
+                      <td className="px-5 py-4 text-sm text-ink-muted">{r.department}</td>
+                      <td className="px-5 py-4 text-sm text-ink-muted">{r.createdBy.name}</td>
+                      <td className="px-5 py-4 text-sm text-ink-muted">
+                        {formatDate(r.createdAt)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
