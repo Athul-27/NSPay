@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { fetchRates, snapshotUsd } from "../lib/rates.js";
+import { fetchRates, snapshotInr } from "../lib/rates.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { buildRollup } from "../services/rollup.js";
@@ -51,7 +51,7 @@ router.get("/rollup", validate(rollupQuerySchema), async (req, res, next) => {
           projectId: true,
           amount: true,
           currency: true,
-          amountUsd: true,
+          amountInr: true,
           status: true,
           createdAt: true,
         },
@@ -64,7 +64,7 @@ router.get("/rollup", validate(rollupQuerySchema), async (req, res, next) => {
           projectId: row.projectId,
           amount: Number(row.amount),
           currency: row.currency,
-          amountUsd: row.amountUsd === null ? null : Number(row.amountUsd),
+          amountInr: row.amountInr === null ? null : Number(row.amountInr),
           status: row.status,
           createdAt: row.createdAt,
         })),
@@ -122,7 +122,7 @@ router.get("/report", validate(reportQuerySchema), async (req, res, next) => {
           ...(query.projectId ? { projectId: { equals: query.projectId } } : {}),
           ...(hasDateFilter ? { createdAt: dateFilter } : {}),
         },
-        select: { status: true, amount: true, currency: true, amountUsd: true, createdAt: true },
+        select: { status: true, amount: true, currency: true, amountInr: true, createdAt: true },
       }),
       prisma.reimbursement.findMany({
         where: {
@@ -136,7 +136,7 @@ router.get("/report", validate(reportQuerySchema), async (req, res, next) => {
           status: true,
           amount: true,
           currency: true,
-          amountUsd: true,
+          amountInr: true,
           submittedAt: true,
           travelRequest: { select: { request: { select: { createdAt: true } } } },
         },
@@ -149,9 +149,9 @@ router.get("/report", validate(reportQuerySchema), async (req, res, next) => {
         select: {
           estimatedCost: true,
           currency: true,
-          estimatedCostUsd: true,
+          estimatedCostInr: true,
           reimbursements: {
-            select: { status: true, amount: true, currency: true, amountUsd: true },
+            select: { status: true, amount: true, currency: true, amountInr: true },
           },
         },
       }),
@@ -162,23 +162,23 @@ router.get("/report", validate(reportQuerySchema), async (req, res, next) => {
       {
         requests: requests.map((r) => ({
           status: r.status,
-          amountUsd: snapshotUsd(r.amountUsd, Number(r.amount), r.currency, rates),
+          amountInr: snapshotInr(r.amountInr, Number(r.amount), r.currency, rates),
           createdAt: r.createdAt,
         })),
         reimbursements: reimbursements.map((r) => ({
           status: r.status,
-          amountUsd: snapshotUsd(r.amountUsd, Number(r.amount), r.currency, rates),
+          amountInr: snapshotInr(r.amountInr, Number(r.amount), r.currency, rates),
           submittedAt: r.submittedAt,
           travelCreatedAt: r.travelRequest.request.createdAt,
         })),
         travel: travel.map((t) => ({
-          estimatedCostUsd:
+          estimatedCostInr:
             t.estimatedCost === null
               ? null
-              : snapshotUsd(t.estimatedCostUsd, Number(t.estimatedCost), t.currency, rates),
+              : snapshotInr(t.estimatedCostInr, Number(t.estimatedCost), t.currency, rates),
           reimbursements: t.reimbursements.map((r) => ({
             status: r.status,
-            amountUsd: snapshotUsd(r.amountUsd, Number(r.amount), r.currency, rates),
+            amountInr: snapshotInr(r.amountInr, Number(r.amount), r.currency, rates),
           })),
         })),
       },

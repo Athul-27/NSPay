@@ -15,7 +15,7 @@ router.get("/", async (_req, res, next) => {
       projects: projects.map((p) => ({
         projectId: p.projectId,
         name: p.name,
-        monthlyLimitUsd: Number(p.monthlyLimitUsd),
+        monthlyLimitInr: Number(p.monthlyLimitInr),
       })),
     });
   } catch (e) {

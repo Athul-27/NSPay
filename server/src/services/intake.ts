@@ -48,7 +48,7 @@ function codeToCurrency(token: string): string {
   if (t === "sgd") return "SGD";
   if (t === "aud") return "AUD";
   if (t === "cad") return "CAD";
-  return "USD";
+  return "INR";
 }
 
 const CUR_TOKEN = String.raw`(₹|\$|€|£|¥|\bRs\.?|\bINR|\bUSD|\bEUR|\bGBP|\bJPY|\bAED|\bSGD|\bAUD|\bCAD)`;
@@ -93,7 +93,7 @@ function parseAmountAndCurrency(text: string): { amount: number | null; currency
   const shorthand = text.match(/([\d,]+(?:\.\d+)?)\s*(?:k|thousand)\b/i);
   if (shorthand) {
     amount = parseFloat(shorthand[1].replace(/,/g, "")) * 1000;
-    currency = "USD";
+    currency = "INR";
     matched.push(shorthand[0]);
     return { amount, currency, matched };
   }
@@ -101,7 +101,7 @@ function parseAmountAndCurrency(text: string): { amount: number | null; currency
   const bare = text.match(/(?:budget|cost|around|about|approx\.?|~|of|for)?\s*([\d,]+(?:\.\d+)?)\s*(?=[a-z]|$|,|\.)/i);
   if (bare && bare[1] && bare[1].length >= 3) {
     amount = parseFloat(bare[1].replace(/,/g, ""));
-    currency = "USD";
+    currency = "INR";
     matched.push(bare[0].trim());
   }
 

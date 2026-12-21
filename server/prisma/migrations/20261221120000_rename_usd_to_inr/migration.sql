@@ -1,0 +1,11 @@
+ALTER TABLE "PurchaseRequest" RENAME COLUMN "amountUsd" TO "amountInr";
+ALTER TABLE "PurchaseRequest" RENAME COLUMN "fxRateToUsd" TO "fxRateToInr";
+ALTER TABLE "Reimbursement" RENAME COLUMN "amountUsd" TO "amountInr";
+ALTER TABLE "Reimbursement" RENAME COLUMN "fxRateToUsd" TO "fxRateToInr";
+ALTER TABLE "TravelRequest" RENAME COLUMN "estimatedCostUsd" TO "estimatedCostInr";
+ALTER TABLE "TravelRequest" RENAME COLUMN "fxRateToUsd" TO "fxRateToInr";
+ALTER TABLE "ApprovalTemplate" RENAME COLUMN "minAmountUsd" TO "minAmountInr";
+ALTER TABLE "ApprovalTemplate" RENAME COLUMN "maxAmountUsd" TO "maxAmountInr";
+ALTER TABLE "BudgetPolicy" RENAME COLUMN "monthlyLimitUsd" TO "monthlyLimitInr";
+ALTER TABLE "ProjectBudget" RENAME COLUMN "monthlyLimitUsd" TO "monthlyLimitInr";
+ALTER TABLE "Rate" RENAME COLUMN "rateToUsd" TO "rateToInr";

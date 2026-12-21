@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
-import { RATES_TO_USD } from "../src/lib/rates.js";
+import { RATES_TO_INR } from "../src/lib/rates.js";
 
 const prisma = new PrismaClient();
 
@@ -40,11 +40,11 @@ async function main() {
   const [requester, , priya, arjun] = users;
 
   await Promise.all(
-    Object.entries(RATES_TO_USD).map(([currency, rateToUsd]) =>
+    Object.entries(RATES_TO_INR).map(([currency, rateToInr]) =>
       prisma.rate.upsert({
         where: { currency },
         update: {},
-        create: { currency, rateToUsd },
+        create: { currency, rateToInr },
       })
     )
   );
@@ -87,7 +87,7 @@ async function main() {
       data: {
         name: "Material — High Value",
         requestType: "MATERIAL",
-        minAmountUsd: 25000,
+        minAmountInr: 2000000,
         steps: {
           create: [
             { approverId: priya.id, stepOrder: 1 },
@@ -106,7 +106,7 @@ async function main() {
       data: {
         name: "Material — Low Value",
         requestType: "MATERIAL",
-        maxAmountUsd: 1000,
+        maxAmountInr: 85000,
         steps: { create: [{ approverId: priya.id, stepOrder: 1 }] },
       },
     });
@@ -116,23 +116,23 @@ async function main() {
   if (policyCount === 0) {
     await prisma.budgetPolicy.createMany({
       data: [
-        { department: "Engineering", category: null, monthlyLimitUsd: 100000 },
-        { department: "Sales", category: null, monthlyLimitUsd: 25000 },
-        { department: "Marketing", category: null, monthlyLimitUsd: 20000 },
-        { department: "Finance", category: null, monthlyLimitUsd: 15000 },
-        { department: "HR", category: null, monthlyLimitUsd: 15000 },
-        { department: "Operations", category: null, monthlyLimitUsd: 30000 },
+        { department: "Engineering", category: null, monthlyLimitInr: 8000000 },
+        { department: "Sales", category: null, monthlyLimitInr: 2000000 },
+        { department: "Marketing", category: null, monthlyLimitInr: 1600000 },
+        { department: "Finance", category: null, monthlyLimitInr: 1200000 },
+        { department: "HR", category: null, monthlyLimitInr: 1200000 },
+        { department: "Operations", category: null, monthlyLimitInr: 2500000 },
       ],
     });
   }
 
   const PROJECT_BUDGETS = [
-    { projectId: "PRJ-PLATFORM", name: "Platform Reliability", monthlyLimitUsd: 4000 },
-    { projectId: "PRJ-WEB", name: "Web Storefront", monthlyLimitUsd: 20000 },
-    { projectId: "PRJ-MOBILE", name: "Mobile Apps", monthlyLimitUsd: 15000 },
-    { projectId: "PRJ-INFRA", name: "Infrastructure", monthlyLimitUsd: 25000 },
-    { projectId: "PRJ-GROWTH", name: "Growth Experiments", monthlyLimitUsd: 10000 },
-    { projectId: "PRJ-OPS", name: "Operations Tooling", monthlyLimitUsd: 12000 },
+    { projectId: "PRJ-PLATFORM", name: "Platform Reliability", monthlyLimitInr: 350000 },
+    { projectId: "PRJ-WEB", name: "Web Storefront", monthlyLimitInr: 1600000 },
+    { projectId: "PRJ-MOBILE", name: "Mobile Apps", monthlyLimitInr: 1200000 },
+    { projectId: "PRJ-INFRA", name: "Infrastructure", monthlyLimitInr: 2000000 },
+    { projectId: "PRJ-GROWTH", name: "Growth Experiments", monthlyLimitInr: 800000 },
+    { projectId: "PRJ-OPS", name: "Operations Tooling", monthlyLimitInr: 1000000 },
   ];
 
   await Promise.all(
@@ -153,8 +153,8 @@ async function main() {
         type: "MATERIAL",
         title: "2x Developer Laptops",
         description: "Replacement laptops for two new engineering hires.",
-        amount: 3200,
-        currency: "USD",
+        amount: 265000,
+        currency: "INR",
         projectId: "PRJ-PLATFORM",
         department: "Engineering",
         status: "APPROVED",

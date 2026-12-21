@@ -1,34 +1,34 @@
 export interface BudgetVerdict {
   allowed: boolean;
   warning: string | null;
-  monthlySpendUsd: number;
-  additionUsd: number;
-  limitUsd: number | null;
+  monthlySpendInr: number;
+  additionInr: number;
+  limitInr: number | null;
 }
 
 export function evaluateBudget(
-  monthlySpendUsd: number,
-  additionUsd: number,
-  limitUsd: number | null
+  monthlySpendInr: number,
+  additionInr: number,
+  limitInr: number | null
 ): BudgetVerdict {
-  const projected = monthlySpendUsd + additionUsd;
-  if (limitUsd === null) {
-    return { allowed: true, warning: null, monthlySpendUsd, additionUsd, limitUsd: null };
+  const projected = monthlySpendInr + additionInr;
+  if (limitInr === null) {
+    return { allowed: true, warning: null, monthlySpendInr, additionInr, limitInr: null };
   }
-  if (projected > limitUsd) {
+  if (projected > limitInr) {
     return {
       allowed: false,
       warning: null,
-      monthlySpendUsd,
-      additionUsd,
-      limitUsd,
+      monthlySpendInr,
+      additionInr,
+      limitInr,
     };
   }
   const warning =
-    projected > limitUsd * 0.8
-      ? `This request puts the department at ${Math.round((projected / limitUsd) * 100)}% of its monthly budget limit.`
+    projected > limitInr * 0.8
+      ? `This request puts the department at ${Math.round((projected / limitInr) * 100)}% of its monthly budget limit.`
       : null;
-  return { allowed: true, warning, monthlySpendUsd, additionUsd, limitUsd };
+  return { allowed: true, warning, monthlySpendInr, additionInr, limitInr };
 }
 
 export function combineWarnings(...parts: Array<string | null>): string | null {

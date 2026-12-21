@@ -48,5 +48,6 @@ describe("MockIntakeService", () => {
   it("handles k-shorthand amounts", async () => {
     const r = await svc.parse("Training for 5 engineers, budget 50k");
     expect(r.amount).toBe(50000);
+    expect(r.currency).toBe("INR");
   });
 });

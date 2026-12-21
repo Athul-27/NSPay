@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { buildRequestWhere } from "./requests.js";
-import { fetchRates, toUsdWithRates } from "../lib/rates.js";
+import { fetchRates, toInrWithRates } from "../lib/rates.js";
 import { buildXlsx, buildPdf, type ExportRow } from "../services/export.js";
 
 const router = Router();
@@ -27,7 +27,7 @@ async function getRows(query: Record<string, string | undefined>): Promise<Expor
     department: r.department,
     amount: Number(r.amount),
     currency: r.currency,
-    amountUsd: toUsdWithRates(Number(r.amount), r.currency, rates),
+    amountInr: toInrWithRates(Number(r.amount), r.currency, rates),
     status: r.status,
     projectId: r.projectId,
     createdAt: r.createdAt,

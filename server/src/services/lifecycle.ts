@@ -1,7 +1,7 @@
 import type { Prisma, RequestType } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
-import { fetchRates, toUsdWithRates } from "../lib/rates.js";
+import { fetchRates, toInrWithRates } from "../lib/rates.js";
 import { combineWarnings, evaluateBudget, type BudgetVerdict } from "./policy.js";
 import { currentStep, needsAdminRouting, pickTemplate } from "./approval.js";
 import { findDuplicateRequests } from "./duplicate.js";
@@ -71,7 +71,7 @@ function monthStart(): Date {
 }
 
 function matchPolicy(
-  policies: Array<{ department: string; category: string | null; monthlyLimitUsd: Prisma.Decimal }>,
+  policies: Array<{ department: string; category: string | null; monthlyLimitInr: Prisma.Decimal }>,
   type: RequestType
 ) {
   return (
@@ -82,12 +82,12 @@ function matchPolicy(
 }
 
 function withNumericBounds<
-  T extends { minAmountUsd: Prisma.Decimal | null; maxAmountUsd: Prisma.Decimal | null }
+  T extends { minAmountInr: Prisma.Decimal | null; maxAmountInr: Prisma.Decimal | null }
 >(templates: T[]) {
   return templates.map((t) => ({
     ...t,
-    minAmountUsd: t.minAmountUsd === null ? null : Number(t.minAmountUsd),
-    maxAmountUsd: t.maxAmountUsd === null ? null : Number(t.maxAmountUsd),
+    minAmountInr: t.minAmountInr === null ? null : Number(t.minAmountInr),
+    maxAmountInr: t.maxAmountInr === null ? null : Number(t.maxAmountInr),
   }));
 }
 
@@ -95,17 +95,17 @@ export function fxRateFor(rates: Record<string, number>, currency: string): numb
   return rates[currency.toUpperCase()] ?? 1;
 }
 
-export function usdSnapshot(amount: number | null, rate: number): number | null {
+export function inrSnapshot(amount: number | null, rate: number): number | null {
   return amount === null ? null : Math.round(amount * rate * 100) / 100;
 }
 
 function snapshotOrCompute(
-  row: { amount: Prisma.Decimal; currency: string; amountUsd: Prisma.Decimal | null },
+  row: { amount: Prisma.Decimal; currency: string; amountInr: Prisma.Decimal | null },
   rates: Record<string, number>
 ): number {
-  return row.amountUsd === null
-    ? toUsdWithRates(Number(row.amount), row.currency, rates)
-    : Number(row.amountUsd);
+  return row.amountInr === null
+    ? toInrWithRates(Number(row.amount), row.currency, rates)
+    : Number(row.amountInr);
 }
 
 export interface ReroutePlan {
@@ -149,18 +149,18 @@ async function checkBudget(
   ]);
 
   const policy = matchPolicy(policies, type);
-  const limitUsd = policy ? Number(policy.monthlyLimitUsd) : null;
-  const additionUsd = toUsdWithRates(amount, currency, rates);
-  const spendUsd = monthRequests.reduce(
+  const limitInr = policy ? Number(policy.monthlyLimitInr) : null;
+  const additionInr = toInrWithRates(amount, currency, rates);
+  const spendInr = monthRequests.reduce(
     (sum, r) => sum + snapshotOrCompute(r, rates),
     0
   );
-  const deptVerdict = evaluateBudget(spendUsd, additionUsd, limitUsd);
+  const deptVerdict = evaluateBudget(spendInr, additionInr, limitInr);
   if (!deptVerdict.allowed) {
     throw new AppError(422, "Budget limit exceeded for this department this month", {
-      monthlySpendUsd: deptVerdict.monthlySpendUsd,
-      additionUsd: deptVerdict.additionUsd,
-      limitUsd: deptVerdict.limitUsd,
+      monthlySpendInr: deptVerdict.monthlySpendInr,
+      additionInr: deptVerdict.additionInr,
+      limitInr: deptVerdict.limitInr,
     });
   }
 
@@ -177,21 +177,21 @@ async function checkBudget(
       }),
     ]);
     if (projectBudget !== null && projectBudget.isActive) {
-      const projectLimitUsd = Number(projectBudget.monthlyLimitUsd);
-      const projectSpendUsd = projectRequests.reduce(
+      const projectLimitInr = Number(projectBudget.monthlyLimitInr);
+      const projectSpendInr = projectRequests.reduce(
         (sum, r) => sum + snapshotOrCompute(r, rates),
         0
       );
-      const projected = projectSpendUsd + additionUsd;
-      if (projected > projectLimitUsd) {
+      const projected = projectSpendInr + additionInr;
+      if (projected > projectLimitInr) {
         throw new AppError(422, `Project budget exceeded for ${projectId} this month`, {
-          monthlySpendUsd: projectSpendUsd,
-          additionUsd,
-          limitUsd: projectLimitUsd,
+          monthlySpendInr: projectSpendInr,
+          additionInr,
+          limitInr: projectLimitInr,
         });
       }
-      if (projected > projectLimitUsd * 0.8) {
-        const pct = Math.round((projected / projectLimitUsd) * 100);
+      if (projected > projectLimitInr * 0.8) {
+        const pct = Math.round((projected / projectLimitInr) * 100);
         warning = combineWarnings(
           warning,
           `This request puts project ${projectId} at ${pct}% of its monthly budget limit.`
@@ -216,7 +216,7 @@ export async function createAndSubmitRequest(
   );
 
   const rates = await fetchRates();
-  const amountUsd = toUsdWithRates(input.amount, input.currency, rates);
+  const amountInr = toInrWithRates(input.amount, input.currency, rates);
   const requestRate = fxRateFor(rates, input.currency);
   const travelCurrency = input.travel?.currency ?? input.currency;
   const travelRate = fxRateFor(rates, travelCurrency);
@@ -230,7 +230,7 @@ export async function createAndSubmitRequest(
     },
   });
   const duplicateWarnings = findDuplicateRequests(
-    { createdById: user.id, amountUsd, title: input.title },
+    { createdById: user.id, amountInr, title: input.title },
     recentRequests.map((r) => ({
       id: r.id,
       title: r.title,
@@ -238,7 +238,7 @@ export async function createAndSubmitRequest(
       currency: r.currency,
       createdAt: r.createdAt,
       createdById: r.createdById,
-      amountUsd: snapshotOrCompute(r, rates),
+      amountInr: snapshotOrCompute(r, rates),
     }))
   ).map((r) => ({
     id: r.id,
@@ -253,7 +253,7 @@ export async function createAndSubmitRequest(
     where: { isActive: true, requestType: input.type },
     include: { steps: { orderBy: { stepOrder: "asc" } } },
   });
-  const template = pickTemplate(withNumericBounds(templates), amountUsd);
+  const template = pickTemplate(withNumericBounds(templates), amountInr);
   const needsRouting = needsAdminRouting(template);
 
   let admin: { id: string } | null = null;
@@ -286,8 +286,8 @@ export async function createAndSubmitRequest(
       description: input.description,
       amount: input.amount,
       currency: input.currency,
-      amountUsd,
-      fxRateToUsd: requestRate,
+      amountInr,
+      fxRateToInr: requestRate,
       quantity: input.quantity ?? null,
       deadline: input.deadline ?? null,
       projectId: input.projectId ?? null,
@@ -307,8 +307,8 @@ export async function createAndSubmitRequest(
                 travelers: input.travel.travelers,
                 estimatedCost: input.travel.estimatedCost ?? null,
                 currency: input.travel.currency ?? input.currency,
-                estimatedCostUsd: usdSnapshot(input.travel.estimatedCost ?? null, travelRate),
-                fxRateToUsd: input.travel.estimatedCost != null ? travelRate : null,
+                estimatedCostInr: inrSnapshot(input.travel.estimatedCost ?? null, travelRate),
+                fxRateToInr: input.travel.estimatedCost != null ? travelRate : null,
                 passportNumber: input.travel.passportNumber ?? null,
                 visaRequired: input.travel.visaRequired ?? false,
               },
@@ -404,15 +404,15 @@ export async function updateRequest(
     const rates = await fetchRates();
     const newAmount = patch.amount !== undefined ? patch.amount : Number(request.amount);
     const newCurrency = patch.currency !== undefined ? patch.currency : request.currency;
-    const newAmountUsd = toUsdWithRates(newAmount, newCurrency, rates);
-    data.amountUsd = newAmountUsd;
-    data.fxRateToUsd = fxRateFor(rates, newCurrency);
+    const newAmountInr = toInrWithRates(newAmount, newCurrency, rates);
+    data.amountInr = newAmountInr;
+    data.fxRateToInr = fxRateFor(rates, newCurrency);
 
     const templates = await prisma.approvalTemplate.findMany({
       where: { isActive: true, requestType: request.type },
       include: { steps: { orderBy: { stepOrder: "asc" } } },
     });
-    const template = pickTemplate(withNumericBounds(templates), newAmountUsd);
+    const template = pickTemplate(withNumericBounds(templates), newAmountInr);
     const currentTemplateId = request.approvalSteps[0]?.templateId ?? null;
     const plan = planReroute(
       amountOrCurrencyChanged,
@@ -552,8 +552,8 @@ export async function transitionRequestStatus(
     include: { steps: { orderBy: { stepOrder: "asc" } } },
   });
   const rates = await fetchRates();
-  const amountUsd = toUsdWithRates(Number(request.amount), request.currency, rates);
-  const template = pickTemplate(withNumericBounds(templates), amountUsd);
+  const amountInr = toInrWithRates(Number(request.amount), request.currency, rates);
+  const template = pickTemplate(withNumericBounds(templates), amountInr);
 
   const hasSteps = request.approvalSteps.length > 0;
   const needsRouting = !hasSteps && needsAdminRouting(template);
@@ -589,19 +589,19 @@ export async function transitionRequestStatus(
     data: {
       status: "PENDING",
       budgetWarning: verdict.warning,
-      amountUsd,
-      fxRateToUsd: fxRateFor(rates, request.currency),
+      amountInr,
+      fxRateToInr: fxRateFor(rates, request.currency),
       ...(request.travelRequest
         ? {
             travelRequest: {
               update: {
-                estimatedCostUsd: usdSnapshot(
+                estimatedCostInr: inrSnapshot(
                   request.travelRequest.estimatedCost === null
                     ? null
                     : Number(request.travelRequest.estimatedCost),
                   fxRateFor(rates, request.travelRequest.currency)
                 ),
-                fxRateToUsd:
+                fxRateToInr:
                   request.travelRequest.estimatedCost === null
                     ? null
                     : fxRateFor(rates, request.travelRequest.currency),

@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { buildRollup } from "../src/services/rollup.js";
-import { toUsd } from "../src/lib/rates.js";
+import { toInr } from "../src/lib/rates.js";
 
 const now = new Date("2026-12-15T00:00:00.000Z");
 
 describe("buildRollup", () => {
-  it("groups by project and sums USD-normalized amounts", () => {
+  it("groups by project and sums INR-normalized amounts", () => {
     const result = buildRollup(
       [
         {
@@ -34,13 +34,13 @@ describe("buildRollup", () => {
     );
     expect(result.projects).toHaveLength(2);
     const p1 = result.projects.find((p) => p.projectId === "p1");
-    expect(p1?.totalUsd).toBe(100 + toUsd(5000, "INR"));
-    expect(p1?.totalUsd).toBe(160);
+    expect(p1?.totalInr).toBe(toInr(100, "USD") + toInr(5000, "INR"));
+    expect(p1?.totalInr).toBe(13333);
     expect(p1?.count).toBe(2);
-    expect(result.totalUsd).toBe(360);
+    expect(result.totalInr).toBe(29999);
   });
 
-  it("buckets months ascending and computes currentMonthUsd", () => {
+  it("buckets months ascending and computes currentMonthInr", () => {
     const result = buildRollup(
       [
         {
@@ -69,11 +69,11 @@ describe("buildRollup", () => {
     );
     const p1 = result.projects[0];
     expect(p1.months).toEqual([
-      { month: "2026-11", usd: 50 },
-      { month: "2026-12", usd: 125 },
+      { month: "2026-11", inr: 4166.5 },
+      { month: "2026-12", inr: 10416.25 },
     ]);
-    expect(p1.currentMonthUsd).toBe(125);
-    expect(result.currentMonthUsd).toBe(125);
+    expect(p1.currentMonthInr).toBe(10416.25);
+    expect(result.currentMonthInr).toBe(10416.25);
   });
 
   it("skips REJECTED, DRAFT and null projectId rows", () => {
@@ -112,10 +112,10 @@ describe("buildRollup", () => {
     );
     expect(result.projects).toHaveLength(1);
     expect(result.projects[0].count).toBe(1);
-    expect(result.totalUsd).toBe(100);
+    expect(result.totalInr).toBe(8333);
   });
 
-  it("rounds USD values to 2 decimals", () => {
+  it("rounds INR values to 2 decimals", () => {
     const result = buildRollup(
       [
         {
@@ -142,11 +142,11 @@ describe("buildRollup", () => {
       ],
       now
     );
-    expect(result.projects[0].totalUsd).toBe(100.3);
-    expect(result.totalUsd).toBe(100.3);
+    expect(result.projects[0].totalInr).toBe(8358.33);
+    expect(result.totalInr).toBe(8358.33);
   });
 
-  it("sorts projects by totalUsd descending", () => {
+  it("sorts projects by totalInr descending", () => {
     const result = buildRollup(
       [
         {
@@ -198,7 +198,7 @@ describe("buildRollup", () => {
     );
     expect(result.projects).toHaveLength(1);
     expect(result.projects[0].count).toBe(1);
-    expect(result.totalUsd).toBe(100);
+    expect(result.totalInr).toBe(8333);
   });
 
   it("uses injected rates instead of the static defaults", () => {
@@ -215,37 +215,37 @@ describe("buildRollup", () => {
       now,
       { EUR: 2 }
     );
-    expect(result.totalUsd).toBe(200);
+    expect(result.totalInr).toBe(200);
   });
 
-  it("prefers the stored USD snapshot over live conversion", () => {
+  it("prefers the stored INR snapshot over live conversion", () => {
     const result = buildRollup(
       [
         {
           projectId: "p1",
           amount: 5000,
           currency: "INR",
-          amountUsd: 77.77,
+          amountInr: 77.77,
           status: "PENDING",
           createdAt: new Date("2026-12-01T00:00:00.000Z"),
         },
       ],
       now,
-      { INR: 0.012 }
+      { INR: 1 }
     );
-    expect(result.projects[0].totalUsd).toBe(77.77);
-    expect(result.projects[0].months).toEqual([{ month: "2026-12", usd: 77.77 }]);
-    expect(result.totalUsd).toBe(77.77);
+    expect(result.projects[0].totalInr).toBe(77.77);
+    expect(result.projects[0].months).toEqual([{ month: "2026-12", inr: 77.77 }]);
+    expect(result.totalInr).toBe(77.77);
   });
 
-  it("falls back to live conversion when amountUsd is null or absent", () => {
+  it("falls back to live conversion when amountInr is null or absent", () => {
     const result = buildRollup(
       [
         {
           projectId: "p1",
           amount: 5000,
           currency: "INR",
-          amountUsd: null,
+          amountInr: null,
           status: "PENDING",
           createdAt: new Date("2026-12-01T00:00:00.000Z"),
         },
@@ -258,9 +258,9 @@ describe("buildRollup", () => {
         },
       ],
       now,
-      { INR: 0.012, EUR: 1.08 }
+      { INR: 1, EUR: 90.09 }
     );
-    expect(result.projects.find((p) => p.projectId === "p1")?.totalUsd).toBe(60);
-    expect(result.projects.find((p) => p.projectId === "p2")?.totalUsd).toBe(108);
+    expect(result.projects.find((p) => p.projectId === "p1")?.totalInr).toBe(5000);
+    expect(result.projects.find((p) => p.projectId === "p2")?.totalInr).toBe(9009);
   });
 });

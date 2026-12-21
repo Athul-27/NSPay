@@ -68,7 +68,7 @@ function emptyReceiptRow(): ReceiptRow {
   return {
     vendor: "",
     amount: "",
-    currency: "USD",
+    currency: "INR",
     date: "",
     category: "OTHER",
     file: null,
@@ -160,7 +160,7 @@ export default function RequestDetail() {
     title: "",
     description: "",
     amount: "",
-    currency: "USD",
+    currency: "INR",
     quantity: "",
     deadline: "",
     projectId: "",
@@ -387,7 +387,7 @@ export default function RequestDetail() {
           const match = receiptRows.find(
             (row) => row.vendor.trim() === warning.vendor && row.date === warning.date
           );
-          const currency = match?.currency ?? "USD";
+          const currency = match?.currency ?? "INR";
           const scopeLabel =
             warning.scope === "reimbursement" ? "a reimbursement" : "this request";
           return `Possible duplicate: ${warning.vendor} — ${formatMoney(

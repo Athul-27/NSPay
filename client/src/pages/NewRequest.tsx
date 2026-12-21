@@ -85,7 +85,7 @@ export default function NewRequest() {
     title: "",
     description: "",
     amount: "",
-    currency: "USD",
+    currency: "INR",
     quantity: "",
     deadline: "",
     department: user?.department ?? "",
@@ -264,7 +264,7 @@ export default function NewRequest() {
             rows={4}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Describe what you need in plain language, e.g. 'Engineering team needs 5 laptops around 1200 USD each before Dec 20'"
+            placeholder="Describe what you need in plain language, e.g. 'Engineering team needs 5 laptops around ₹1,00,000 each before Dec 20'"
           />
           <div className="flex items-center gap-3">
             <Button onClick={() => void runIntake()} disabled={analyzing}>

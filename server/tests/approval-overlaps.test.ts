@@ -6,8 +6,8 @@ interface Candidate {
   id: string;
   name: string;
   type: string;
-  minAmountUsd: unknown;
-  maxAmountUsd: unknown;
+  minAmountInr: unknown;
+  maxAmountInr: unknown;
   isActive: boolean;
 }
 
@@ -15,10 +15,10 @@ const template = (
   id: string,
   name: string,
   type: string,
-  minAmountUsd: unknown = null,
-  maxAmountUsd: unknown = null,
+  minAmountInr: unknown = null,
+  maxAmountInr: unknown = null,
   isActive = true
-): Candidate => ({ id, name, type, minAmountUsd, maxAmountUsd, isActive });
+): Candidate => ({ id, name, type, minAmountInr, maxAmountInr, isActive });
 
 describe("templateOverlapWarnings", () => {
   it("returns no warnings for disjoint bands of the same type", () => {

@@ -19,17 +19,17 @@ export function chainApproved(steps: StepLike[]): boolean {
 }
 
 export interface TemplateRangeLike {
-  minAmountUsd: number | null;
-  maxAmountUsd: number | null;
+  minAmountInr: number | null;
+  maxAmountInr: number | null;
 }
 
 function boundsCount(t: TemplateRangeLike): number {
-  return (t.minAmountUsd === null ? 0 : 1) + (t.maxAmountUsd === null ? 0 : 1);
+  return (t.minAmountInr === null ? 0 : 1) + (t.maxAmountInr === null ? 0 : 1);
 }
 
 function rangeWidth(t: TemplateRangeLike): number {
-  const min = t.minAmountUsd ?? 0;
-  const max = t.maxAmountUsd ?? Number.POSITIVE_INFINITY;
+  const min = t.minAmountInr ?? 0;
+  const max = t.maxAmountInr ?? Number.POSITIVE_INFINITY;
   return max - min;
 }
 
@@ -39,11 +39,11 @@ export function needsAdminRouting(template: { steps: unknown[] } | null): boolea
 
 export function pickTemplate<T extends TemplateRangeLike>(
   templates: T[],
-  amountUsd: number
+  amountInr: number
 ): T | null {
   const matches = templates.filter((t) => {
-    if (t.minAmountUsd !== null && amountUsd < t.minAmountUsd) return false;
-    if (t.maxAmountUsd !== null && amountUsd > t.maxAmountUsd) return false;
+    if (t.minAmountInr !== null && amountInr < t.minAmountInr) return false;
+    if (t.maxAmountInr !== null && amountInr > t.maxAmountInr) return false;
     return true;
   });
   if (matches.length === 0) return null;
@@ -70,8 +70,8 @@ export function templateOverlapWarnings(
     id: string;
     name: string;
     type: string;
-    minAmountUsd: unknown;
-    maxAmountUsd: unknown;
+    minAmountInr: unknown;
+    maxAmountInr: unknown;
     isActive: boolean;
   }>
 ): string[] {
@@ -80,10 +80,10 @@ export function templateOverlapWarnings(
   for (const a of active) {
     for (const b of active) {
       if (a.id >= b.id || a.type !== b.type) continue;
-      const aMin = bandLowerBound(a.minAmountUsd);
-      const aMax = bandUpperBound(a.maxAmountUsd);
-      const bMin = bandLowerBound(b.minAmountUsd);
-      const bMax = bandUpperBound(b.maxAmountUsd);
+      const aMin = bandLowerBound(a.minAmountInr);
+      const aMax = bandUpperBound(a.maxAmountInr);
+      const bMin = bandLowerBound(b.minAmountInr);
+      const bMax = bandUpperBound(b.maxAmountInr);
       if (aMin <= bMax && bMin <= aMax) {
         pairs.push({ aId: a.id, bId: b.id, aName: a.name, bName: b.name });
       }

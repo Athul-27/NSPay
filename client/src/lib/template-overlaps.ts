@@ -3,8 +3,8 @@ export function templateOverlapWarnings(
     id: string;
     name: string;
     type: string;
-    minAmountUsd: number | null;
-    maxAmountUsd: number | null;
+    minAmountInr: number | null;
+    maxAmountInr: number | null;
     isActive?: boolean;
   }>
 ): string[] {
@@ -14,8 +14,8 @@ export function templateOverlapWarnings(
       id: t.id,
       name: t.name,
       type: t.type,
-      min: t.minAmountUsd === null ? null : Number(t.minAmountUsd),
-      max: t.maxAmountUsd === null ? null : Number(t.maxAmountUsd),
+      min: t.minAmountInr === null ? null : Number(t.minAmountInr),
+      max: t.maxAmountInr === null ? null : Number(t.maxAmountInr),
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
 

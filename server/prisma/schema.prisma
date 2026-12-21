@@ -73,9 +73,9 @@ model PurchaseRequest {
   title         String
   description   String
   amount        Decimal       @db.Decimal(14, 2)
-  currency      String        @default("USD")
-  amountUsd     Decimal?      @db.Decimal(14, 2)
-  fxRateToUsd   Decimal?      @db.Decimal(18, 8)
+  currency      String        @default("INR")
+  amountInr     Decimal?      @db.Decimal(14, 2)
+  fxRateToInr   Decimal?      @db.Decimal(18, 8)
   quantity      Int?
   deadline      DateTime?
   projectId     String?
@@ -97,8 +97,8 @@ model ApprovalTemplate {
   name           String
   requestType    RequestType
   isActive       Boolean     @default(true)
-  minAmountUsd   Decimal?    @db.Decimal(14, 2)
-  maxAmountUsd   Decimal?    @db.Decimal(14, 2)
+  minAmountInr   Decimal?    @db.Decimal(14, 2)
+  maxAmountInr   Decimal?    @db.Decimal(14, 2)
   createdAt      DateTime    @default(now())
 
   steps     ApprovalStepTemplate[]
@@ -145,9 +145,9 @@ model TravelRequest {
   returnDate    DateTime
   travelers     Int      @default(1)
   estimatedCost Decimal? @db.Decimal(14, 2)
-  currency      String   @default("USD")
-  estimatedCostUsd Decimal? @db.Decimal(14, 2)
-  fxRateToUsd      Decimal? @db.Decimal(18, 8)
+  currency      String   @default("INR")
+  estimatedCostInr Decimal? @db.Decimal(14, 2)
+  fxRateToInr      Decimal? @db.Decimal(18, 8)
   passportNumber String?
   visaRequired  Boolean  @default(false)
 
@@ -160,9 +160,9 @@ model Reimbursement {
   travelRequestId String
   requesterId     String
   amount          Decimal     @db.Decimal(14, 2)
-  currency        String      @default("USD")
-  amountUsd       Decimal?    @db.Decimal(14, 2)
-  fxRateToUsd     Decimal?    @db.Decimal(18, 8)
+  currency        String      @default("INR")
+  amountInr       Decimal?    @db.Decimal(14, 2)
+  fxRateToInr     Decimal?    @db.Decimal(18, 8)
   status          ReimbStatus @default(SUBMITTED)
   submittedAt     DateTime    @default(now())
 
@@ -178,7 +178,7 @@ model Receipt {
   filePath        String
   vendor          String
   amount          Decimal         @db.Decimal(14, 2)
-  currency        String          @default("USD")
+  currency        String          @default("INR")
   date            DateTime
   category        ReceiptCategory @default(OTHER)
 
@@ -202,19 +202,19 @@ model BudgetPolicy {
   id             String  @id @default(cuid())
   department     String
   category       String?
-  monthlyLimitUsd Decimal @db.Decimal(14, 2)
+  monthlyLimitInr Decimal @db.Decimal(14, 2)
   isActive       Boolean @default(true)
 }
 
 model ProjectBudget {
   projectId       String  @id
   name            String
-  monthlyLimitUsd Decimal @db.Decimal(14, 2)
+  monthlyLimitInr Decimal @db.Decimal(14, 2)
   isActive        Boolean @default(true)
 }
 
 model Rate {
   currency   String   @id
-  rateToUsd  Decimal  @db.Decimal(18, 8)
+  rateToInr  Decimal  @db.Decimal(18, 8)
   updatedAt  DateTime @updatedAt
 }

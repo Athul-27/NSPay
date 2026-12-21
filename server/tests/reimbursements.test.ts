@@ -48,10 +48,10 @@ function reimbursementRow(overrides: Record<string, unknown> = {}) {
     id: "reimb-1",
     travelRequestId: "travel-1",
     requesterId: "req-1",
-    amount: 250,
-    currency: "USD",
-    amountUsd: 250,
-    fxRateToUsd: 1,
+    amount: 25000,
+    currency: "INR",
+    amountInr: 25000,
+    fxRateToInr: 1,
     status: "SUBMITTED",
     submittedAt: new Date("2026-12-01T00:00:00.000Z"),
     receipts: [],
@@ -110,7 +110,7 @@ describe("POST /api/reimbursements/:id/approve - decision guard", () => {
         data: expect.objectContaining({
           userId: "req-1",
           type: "REIMBURSEMENT_APPROVED",
-          message: expect.stringContaining("approved your reimbursement of 250 USD"),
+          message: expect.stringContaining("approved your reimbursement of 25000 INR"),
         }),
       })
     );

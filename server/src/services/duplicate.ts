@@ -33,7 +33,7 @@ export function findDuplicates<T extends DuplicateInput>(
 
 export interface SimilarRequestInput {
   createdById: string;
-  amountUsd: number;
+  amountInr: number;
   title: string;
   description?: string;
 }
@@ -60,8 +60,8 @@ function jaccardSimilarity(a: string, b: string): number {
 
 export function isSimilarRequest(a: SimilarRequestInput, b: SimilarRequestInput): boolean {
   if (a.createdById !== b.createdById) return false;
-  const base = Math.max(Math.abs(a.amountUsd), Math.abs(b.amountUsd), 1);
-  if (Math.abs(a.amountUsd - b.amountUsd) / base > 0.01) return false;
+  const base = Math.max(Math.abs(a.amountInr), Math.abs(b.amountInr), 1);
+  if (Math.abs(a.amountInr - b.amountInr) / base > 0.01) return false;
   const titleA = normalizeTitle(a.title);
   const titleB = normalizeTitle(b.title);
   if (titleA === titleB) return true;

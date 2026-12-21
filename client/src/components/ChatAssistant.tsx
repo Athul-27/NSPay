@@ -21,9 +21,9 @@ interface ChatMessage {
 }
 
 const SUGGESTIONS = [
-  "5 laptops for Engineering around 6000 USD by Feb 20",
+  "5 laptops for Engineering around ₹4,00,000 by Feb 20",
   "12 seats of design software subscription for 240 EUR",
-  "Consulting retainer for Marketing, 5k USD",
+  "Consulting retainer for Marketing, ₹4,00,000",
 ];
 
 function greetingMessage(firstName: string): ChatMessage {
@@ -113,7 +113,7 @@ export function ChatAssistant() {
       {
         id: crypto.randomUUID(),
         role: "bot",
-        text: `Submit "${r.title}" — ${formatMoney(amount, r.currency ?? "USD")} for ${r.department}? Approval routing starts right away.`,
+        text: `Submit "${r.title}" — ${formatMoney(amount, r.currency ?? "INR")} for ${r.department}? Approval routing starts right away.`,
         card: r,
         awaitingConfirm: true,
       },
@@ -135,7 +135,7 @@ export function ChatAssistant() {
         title: r.title,
         description: r.description,
         amount: r.amount,
-        currency: r.currency ?? "USD",
+        currency: r.currency ?? "INR",
         quantity: r.quantity,
         deadline: r.deadline && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? r.deadline : null,
         department:
@@ -212,7 +212,7 @@ export function ChatAssistant() {
           <div>
             <dt className="text-[11px] font-medium text-ink-faint">Amount</dt>
             <dd className="mt-0.5 text-sm text-ink">
-              {r.amount !== null ? formatMoney(r.amount, r.currency ?? "USD") : "—"}
+              {r.amount !== null ? formatMoney(r.amount, r.currency ?? "INR") : "—"}
             </dd>
           </div>
           <div>

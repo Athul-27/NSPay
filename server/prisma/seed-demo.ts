@@ -27,8 +27,8 @@ type Notif = {
 
 const DEPARTMENTS = ["Engineering", "Sales", "Marketing", "Finance", "HR", "Operations"];
 const PROJECTS = ["PRJ-PLATFORM", "PRJ-WEB", "PRJ-MOBILE", "PRJ-INFRA", "PRJ-GROWTH", "PRJ-OPS"];
-const CURRENCIES = ["USD", "USD", "USD", "USD", "USD", "USD", "USD", "INR", "EUR", "GBP", "SGD"];
-const RATES_TO_USD: Record<string, number> = { USD: 1, INR: 0.012, EUR: 1.08, GBP: 1.27, SGD: 0.78 };
+const CURRENCIES = ["INR", "INR", "INR", "INR", "INR", "INR", "INR", "USD", "EUR", "GBP", "SGD"];
+const RATES_TO_INR: Record<string, number> = { USD: 83.33, INR: 1, EUR: 90.09, GBP: 105.83, SGD: 64.94 };
 
 const NEW_REQUESTERS = [
   { name: "Meera Nair", email: "meera@demo.com", department: "Marketing" },
@@ -261,12 +261,12 @@ async function main() {
   if (policyCount === 0) {
     await prisma.budgetPolicy.createMany({
       data: [
-        { department: "Engineering", category: null, monthlyLimitUsd: 100000 },
-        { department: "Sales", category: null, monthlyLimitUsd: 25000 },
-        { department: "Marketing", category: null, monthlyLimitUsd: 20000 },
-        { department: "Finance", category: null, monthlyLimitUsd: 15000 },
-        { department: "HR", category: null, monthlyLimitUsd: 15000 },
-        { department: "Operations", category: null, monthlyLimitUsd: 30000 },
+        { department: "Engineering", category: null, monthlyLimitInr: 8000000 },
+        { department: "Sales", category: null, monthlyLimitInr: 2000000 },
+        { department: "Marketing", category: null, monthlyLimitInr: 1600000 },
+        { department: "Finance", category: null, monthlyLimitInr: 1200000 },
+        { department: "HR", category: null, monthlyLimitInr: 1200000 },
+        { department: "Operations", category: null, monthlyLimitInr: 2500000 },
       ],
     });
   }
@@ -296,9 +296,9 @@ async function main() {
         const creator = pick(requesters);
         const createdAt = createdAtDate();
         const currency = pick(CURRENCIES);
-        const rate = RATES_TO_USD[currency] ?? 1;
-        const baseUsd = round2(40 + Math.pow(Math.random(), 2) * 11960);
-        const amount = currency === "INR" ? Math.round(baseUsd / rate) : round2(baseUsd / rate);
+        const rate = RATES_TO_INR[currency] ?? 1;
+        const baseInr = round2(3000 + Math.pow(Math.random(), 2) * 997000);
+        const amount = currency === "INR" ? Math.round(baseInr / rate) : round2(baseInr / rate);
         const department = pick(DEPARTMENTS);
         const projectId = chance(0.75) ? pick(PROJECTS) : null;
         const quantity = chance(0.6) ? randInt(1, 20) : null;
@@ -330,10 +330,10 @@ async function main() {
             ? pickTemplate(
                 candidates.map((t) => ({
                   ...t,
-                  minAmountUsd: t.minAmountUsd === null ? null : Number(t.minAmountUsd),
-                  maxAmountUsd: t.maxAmountUsd === null ? null : Number(t.maxAmountUsd),
+                  minAmountInr: t.minAmountInr === null ? null : Number(t.minAmountInr),
+                  maxAmountInr: t.maxAmountInr === null ? null : Number(t.maxAmountInr),
                 })),
-                baseUsd
+                baseInr
               )
             : null;
         const tplSteps = template?.steps ?? [];
@@ -570,8 +570,8 @@ async function main() {
       type: "MATERIAL",
       title: "Cancelled - server rack expansion",
       description: "Vendor could not deliver within the required window.",
-      amount: 4800,
-      currency: "USD",
+      amount: 400000,
+      currency: "INR",
       department: "Operations",
       projectId: "PRJ-INFRA",
       status: "CANCELLED",
@@ -604,8 +604,8 @@ async function main() {
       type: "MISC",
       title: "Cancelled - Diwali decorations",
       description: "Event postponed to next quarter.",
-      amount: 900,
-      currency: "USD",
+      amount: 75000,
+      currency: "INR",
       department: "Marketing",
       status: "CANCELLED",
       createdById: cancelledPlainCreator.id,
@@ -702,7 +702,7 @@ async function main() {
     where: { projectId: "PRJ-PLATFORM" },
   });
   if (platformBudget) {
-    const limitUsd = Number(platformBudget.monthlyLimitUsd);
+    const limitInr = Number(platformBudget.monthlyLimitInr);
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
@@ -714,17 +714,17 @@ async function main() {
       },
       select: { amount: true, currency: true },
     });
-    const spendUsd = platformRows.reduce(
-      (sum, r) => sum + round2(Number(r.amount) * (RATES_TO_USD[r.currency] ?? 1)),
+    const spendInr = platformRows.reduce(
+      (sum, r) => sum + round2(Number(r.amount) * (RATES_TO_INR[r.currency] ?? 1)),
       0
     );
-    const platformWarning = (projectedUsd: number) =>
+    const platformWarning = (projectedInr: number) =>
       `This request puts project PRJ-PLATFORM at ${Math.round(
-        (projectedUsd / limitUsd) * 100
+        (projectedInr / limitInr) * 100
       )}% of its monthly budget limit.`;
-    if (spendUsd < limitUsd * 0.8) {
-      const additionUsd = round2(limitUsd * 0.85 - spendUsd);
-      if (additionUsd > 0) {
+    if (spendInr < limitInr * 0.8) {
+      const additionInr = round2(limitInr * 0.85 - spendInr);
+      if (additionInr > 0) {
         const creator = pick(requesters);
         const createdAt = daysAgo(randInt(1, 10));
         const decidedAt = clampPast(new Date(createdAt.getTime() + 2 * 86400000));
@@ -733,12 +733,12 @@ async function main() {
             type: "MATERIAL",
             title: "PRJ-PLATFORM capacity top-up",
             description: "Seeded to exercise the project budget warning path.",
-            amount: additionUsd,
-            currency: "USD",
+            amount: additionInr,
+            currency: "INR",
             department: "Operations",
             projectId: "PRJ-PLATFORM",
             status: "APPROVED",
-            budgetWarning: platformWarning(round2(spendUsd + additionUsd)),
+            budgetWarning: platformWarning(round2(spendInr + additionInr)),
             createdById: creator.id,
             createdAt,
             approvalSteps: steppedTpl
@@ -766,7 +766,7 @@ async function main() {
           },
         });
       }
-    } else if (spendUsd <= limitUsd) {
+    } else if (spendInr <= limitInr) {
       const existing = await prisma.purchaseRequest.findFirst({
         where: {
           projectId: "PRJ-PLATFORM",
@@ -779,7 +779,7 @@ async function main() {
       if (existing) {
         await prisma.purchaseRequest.update({
           where: { id: existing.id },
-          data: { budgetWarning: platformWarning(spendUsd) },
+          data: { budgetWarning: platformWarning(spendInr) },
         });
       }
     }

@@ -53,13 +53,13 @@ const TABS: { id: TabId; label: string }[] = [
 ];
 
 function amountRangeLabel(t: ApprovalTemplate): string {
-  const min = t.minAmountUsd;
-  const max = t.maxAmountUsd;
+  const min = t.minAmountInr;
+  const max = t.maxAmountInr;
   if (min !== null && max !== null) {
-    return `${formatMoney(min, "USD")} – ${formatMoney(max, "USD")}`;
+    return `${formatMoney(min, "INR")} – ${formatMoney(max, "INR")}`;
   }
-  if (min !== null) return `≥ ${formatMoney(min, "USD")}`;
-  if (max !== null) return `≤ ${formatMoney(max, "USD")}`;
+  if (min !== null) return `≥ ${formatMoney(min, "INR")}`;
+  if (max !== null) return `≤ ${formatMoney(max, "INR")}`;
   return "Any amount";
 }
 
@@ -144,8 +144,8 @@ export default function Admin() {
             id: t.id,
             name: t.name,
             type: t.requestType,
-            minAmountUsd: t.minAmountUsd,
-            maxAmountUsd: t.maxAmountUsd,
+            minAmountInr: t.minAmountInr,
+            maxAmountInr: t.maxAmountInr,
             isActive: t.isActive,
           }))
         )
@@ -182,7 +182,7 @@ export default function Admin() {
       setRates(res.rates);
       setRatesError(null);
       setRateEdits(
-        Object.fromEntries(res.rates.map((r) => [r.currency, String(r.rateToUsd)]))
+        Object.fromEntries(res.rates.map((r) => [r.currency, String(r.rateToInr)]))
       );
     } catch (e) {
       setRatesError(errorMessage(e));
@@ -343,7 +343,7 @@ export default function Admin() {
   function startEditProject(p: ProjectBudget) {
     setEditingProject(p.projectId);
     setEditProjName(p.name);
-    setEditProjLimit(String(p.monthlyLimitUsd));
+    setEditProjLimit(String(p.monthlyLimitInr));
     setProjectsError(null);
   }
 
@@ -366,7 +366,7 @@ export default function Admin() {
     try {
       await updateProject(p.projectId, {
         name: editProjName.trim(),
-        monthlyLimitUsd: limit,
+        monthlyLimitInr: limit,
       });
       setEditingProject(null);
       await loadProjects();
@@ -621,7 +621,7 @@ export default function Admin() {
                 </Select>
               </Field>
               <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
-                <Field label="Min amount (USD)" hint="Optional lower bound">
+                <Field label="Min amount (INR)" hint="Optional lower bound">
                   <Input
                     type="number"
                     min="0"
@@ -631,7 +631,7 @@ export default function Admin() {
                     placeholder="Any"
                   />
                 </Field>
-                <Field label="Max amount (USD)" hint="Optional upper bound">
+                <Field label="Max amount (INR)" hint="Optional upper bound">
                   <Input
                     type="number"
                     min="0"
@@ -771,7 +771,7 @@ export default function Admin() {
                         </td>
                         <td className="px-5 py-4 font-medium text-ink">{p.name}</td>
                         <td className="px-5 py-4 text-right font-medium text-ink tabular-nums">
-                          {formatMoney(p.monthlyLimitUsd, "USD")}
+                          {formatMoney(p.monthlyLimitInr, "INR")}
                         </td>
                         <td className="px-5 py-4 text-right">
                           <div className="flex justify-end gap-1">
@@ -820,7 +820,7 @@ export default function Admin() {
                   placeholder="e.g. Phoenix"
                 />
               </Field>
-              <Field label="Monthly limit (USD)">
+              <Field label="Monthly limit (INR)">
                 <Input
                   type="number"
                   min="0"
@@ -855,7 +855,7 @@ export default function Admin() {
                 <thead>
                   <tr className="border-y border-border bg-surface-sunken text-left text-xs font-medium uppercase tracking-wide text-ink-faint">
                     <th className="px-5 py-3 font-medium">Currency</th>
-                    <th className="px-5 py-3 font-medium">Rate to USD</th>
+                    <th className="px-5 py-3 font-medium">Rate to INR</th>
                     <th className="px-5 py-3 font-medium">Updated</th>
                     <th className="px-5 py-3 text-right font-medium">Actions</th>
                   </tr>
@@ -940,7 +940,7 @@ export default function Admin() {
                         {p.category ?? "Any"}
                       </td>
                       <td className="px-5 py-4 text-right font-medium text-ink tabular-nums">
-                        {formatMoney(p.monthlyLimitUsd, "USD")}
+                        {formatMoney(p.monthlyLimitInr, "INR")}
                       </td>
                       <td className="px-5 py-4 text-right">
                         <Button
@@ -983,7 +983,7 @@ export default function Admin() {
                   <option value="MISC">MISC</option>
                 </Select>
               </Field>
-              <Field label="Monthly limit (USD)">
+              <Field label="Monthly limit (INR)">
                 <Input
                   type="number"
                   min="0"

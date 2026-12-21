@@ -54,10 +54,10 @@ describe("chainComplete / chainApproved", () => {
 });
 
 describe("pickTemplate", () => {
-  const unbounded = { name: "general", minAmountUsd: null, maxAmountUsd: null };
-  const lowValue = { name: "low", minAmountUsd: null, maxAmountUsd: 1000 };
-  const highValue = { name: "high", minAmountUsd: 25000, maxAmountUsd: null };
-  const narrow = { name: "narrow", minAmountUsd: 500, maxAmountUsd: 900 };
+  const unbounded = { name: "general", minAmountInr: null, maxAmountInr: null };
+  const lowValue = { name: "low", minAmountInr: null, maxAmountInr: 1000 };
+  const highValue = { name: "high", minAmountInr: 25000, maxAmountInr: null };
+  const narrow = { name: "narrow", minAmountInr: 500, maxAmountInr: 900 };
 
   it("returns null for an empty candidate list", () => {
     expect(pickTemplate([], 100)).toBeNull();
@@ -81,7 +81,7 @@ describe("pickTemplate", () => {
   });
 
   it("prefers the narrower range at equal bound counts", () => {
-    const wide = { name: "wide", minAmountUsd: 500, maxAmountUsd: 5000 };
+    const wide = { name: "wide", minAmountInr: 500, maxAmountInr: 5000 };
     expect(pickTemplate([wide, narrow], 700)?.name).toBe("narrow");
   });
 

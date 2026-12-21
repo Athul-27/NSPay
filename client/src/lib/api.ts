@@ -287,7 +287,7 @@ export function listTravel(): Promise<{ requests: PurchaseRequest[] }> {
 export interface ProjectOption {
   projectId: string;
   name: string;
-  monthlyLimitUsd: number;
+  monthlyLimitInr: number;
 }
 
 export function listProjects(): Promise<{ projects: ProjectOption[] }> {
@@ -332,21 +332,21 @@ export function rejectReimbursement(
 
 export interface RollupMonth {
   month: string;
-  usd: number;
+  inr: number;
 }
 
 export interface RollupProject {
   projectId: string;
-  totalUsd: number;
+  totalInr: number;
   count: number;
-  currentMonthUsd: number;
+  currentMonthInr: number;
   months: RollupMonth[];
 }
 
 export interface RollupResponse {
   projects: RollupProject[];
-  totalUsd: number;
-  currentMonthUsd: number;
+  totalInr: number;
+  currentMonthInr: number;
 }
 
 export interface RollupParams {
@@ -414,11 +414,11 @@ export function createTemplate(
   name: string,
   requestType: "MATERIAL" | "SERVICE" | "TRAVEL" | "MISC",
   approverIds: string[],
-  minAmountUsd?: number | null,
-  maxAmountUsd?: number | null
+  minAmountInr?: number | null,
+  maxAmountInr?: number | null
 ): Promise<{ template: ApprovalTemplate }> {
   return request<{ template: ApprovalTemplate }>("/api/admin/templates", {
-    body: { name, requestType, approverIds, minAmountUsd: minAmountUsd ?? null, maxAmountUsd: maxAmountUsd ?? null },
+    body: { name, requestType, approverIds, minAmountInr: minAmountInr ?? null, maxAmountInr: maxAmountInr ?? null },
   });
 }
 
@@ -438,10 +438,10 @@ export function listPolicies(): Promise<{ policies: BudgetPolicy[] }> {
 export function createPolicy(
   department: string,
   category: "MATERIAL" | "SERVICE" | "TRAVEL" | "MISC" | null,
-  monthlyLimitUsd: number
+  monthlyLimitInr: number
 ): Promise<{ policy: BudgetPolicy }> {
   return request<{ policy: BudgetPolicy }>("/api/admin/policies", {
-    body: { department, category, monthlyLimitUsd },
+    body: { department, category, monthlyLimitInr },
   });
 }
 
@@ -456,16 +456,16 @@ export function listAdminProjects(): Promise<{ projects: ProjectBudget[] }> {
 export function createProject(
   projectId: string,
   name: string,
-  monthlyLimitUsd: number
+  monthlyLimitInr: number
 ): Promise<{ project: ProjectBudget }> {
   return request<{ project: ProjectBudget }>("/api/admin/projects", {
-    body: { projectId, name, monthlyLimitUsd },
+    body: { projectId, name, monthlyLimitInr },
   });
 }
 
 export function updateProject(
   projectId: string,
-  body: { name: string; monthlyLimitUsd: number }
+  body: { name: string; monthlyLimitInr: number }
 ): Promise<{ project: ProjectBudget }> {
   return request<{ project: ProjectBudget }>(`/api/admin/projects/${projectId}`, {
     method: "PUT",
@@ -481,10 +481,10 @@ export function listRates(): Promise<{ rates: RateEntry[] }> {
   return request<{ rates: RateEntry[] }>("/api/admin/rates");
 }
 
-export function updateRate(currency: string, rateToUsd: number): Promise<{ rate: RateEntry }> {
+export function updateRate(currency: string, rateToInr: number): Promise<{ rate: RateEntry }> {
   return request<{ rate: RateEntry }>(`/api/admin/rates/${currency}`, {
     method: "PUT",
-    body: { rateToUsd },
+    body: { rateToInr },
   });
 }
 

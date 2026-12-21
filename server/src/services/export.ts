@@ -8,7 +8,7 @@ export interface ExportRow {
   department: string;
   amount: number;
   currency: string;
-  amountUsd: number;
+  amountInr: number;
   status: string;
   projectId: string | null;
   createdAt: Date;
@@ -25,7 +25,7 @@ export async function buildXlsx(rows: ExportRow[]): Promise<Buffer> {
     { header: "Department", key: "department", width: 16 },
     { header: "Amount", key: "amount", width: 14 },
     { header: "Currency", key: "currency", width: 10 },
-    { header: "Amount (USD)", key: "amountUsd", width: 14 },
+    { header: "Amount (INR)", key: "amountInr", width: 14 },
     { header: "Status", key: "status", width: 12 },
     { header: "Project", key: "projectId", width: 16 },
     { header: "Requested By", key: "createdBy", width: 20 },
@@ -56,7 +56,7 @@ export async function buildPdf(rows: ExportRow[]): Promise<Buffer> {
     { label: "Type", width: 60 },
     { label: "Department", width: 80 },
     { label: "Amount", width: 80 },
-    { label: "USD", width: 70 },
+    { label: "INR", width: 70 },
     { label: "Status", width: 65 },
     { label: "Project", width: 70 },
     { label: "Requested By", width: 90 },
@@ -89,7 +89,7 @@ export async function buildPdf(rows: ExportRow[]): Promise<Buffer> {
       r.type,
       r.department,
       `${r.amount.toLocaleString()} ${r.currency}`,
-      r.amountUsd.toLocaleString(),
+      r.amountInr.toLocaleString("en-IN"),
       r.status,
       r.projectId ?? "-",
       r.createdBy,

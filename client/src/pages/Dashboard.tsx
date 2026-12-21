@@ -181,23 +181,23 @@ function monthLabel(key: string): string {
 
 function buildMonthSeries(
   projects: RollupResponse["projects"]
-): { month: string; usd: number }[] {
+): { month: string; inr: number }[] {
   const totals = new Map<string, number>();
   for (const project of projects) {
     for (const entry of project.months) {
-      totals.set(entry.month, (totals.get(entry.month) ?? 0) + entry.usd);
+      totals.set(entry.month, (totals.get(entry.month) ?? 0) + entry.inr);
     }
   }
   if (totals.size === 0) return [];
   const keys = [...totals.keys()].sort();
   const [firstYear, firstMonth] = keys[0].split("-").map(Number);
   const [lastYear, lastMonth] = keys[keys.length - 1].split("-").map(Number);
-  const series: { month: string; usd: number }[] = [];
+  const series: { month: string; inr: number }[] = [];
   let year = firstYear;
   let month = firstMonth;
   while (year < lastYear || (year === lastYear && month <= lastMonth)) {
     const key = `${year}-${String(month).padStart(2, "0")}`;
-    series.push({ month: key, usd: totals.get(key) ?? 0 });
+    series.push({ month: key, inr: totals.get(key) ?? 0 });
     month += 1;
     if (month > 12) {
       month = 1;
@@ -229,10 +229,10 @@ function barPath(
 function MonthlySpendChart({
   data,
 }: {
-  data: { month: string; usd: number }[];
+  data: { month: string; inr: number }[];
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  const max = Math.max(...data.map((entry) => entry.usd));
+  const max = Math.max(...data.map((entry) => entry.inr));
   const width = 640;
   const height = 240;
   const padX = 6;
@@ -259,7 +259,7 @@ function MonthlySpendChart({
         strokeWidth={1}
       />
       {data.map((entry, index) => {
-        const barHeight = max > 0 ? (entry.usd / max) * plotHeight : 0;
+        const barHeight = max > 0 ? (entry.inr / max) * plotHeight : 0;
         const x = padX + slot * index + (slot - barWidth) / 2;
         const y = baseline - barHeight;
         const isHovered = hovered === entry.month;
@@ -281,7 +281,7 @@ function MonthlySpendChart({
               className={isHovered ? "fill-accent-strong" : "fill-accent"}
             >
               <title>
-                {`${monthLabel(entry.month)}: ${formatMoney(entry.usd, "USD")}`}
+                {`${monthLabel(entry.month)}: ${formatMoney(entry.inr, "INR")}`}
               </title>
             </path>
             <text
@@ -302,7 +302,7 @@ function MonthlySpendChart({
                 fontWeight={600}
                 className="fill-ink"
               >
-                {formatCompact(entry.usd)}
+                {formatCompact(entry.inr)}
               </text>
             )}
           </g>
@@ -315,12 +315,12 @@ function MonthlySpendChart({
 function MonthlySplitChart({
   data,
 }: {
-  data: { month: string; companyPaidUsd: number; employeePaidUsd: number }[];
+  data: { month: string; companyPaidInr: number; employeePaidInr: number }[];
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const max = Math.max(
     ...data.map((entry) =>
-      Math.max(entry.companyPaidUsd, entry.employeePaidUsd),
+      Math.max(entry.companyPaidInr, entry.employeePaidInr),
     ),
   );
   const width = 640;
@@ -351,9 +351,9 @@ function MonthlySplitChart({
       />
       {data.map((entry, index) => {
         const companyHeight =
-          max > 0 ? (entry.companyPaidUsd / max) * plotHeight : 0;
+          max > 0 ? (entry.companyPaidInr / max) * plotHeight : 0;
         const employeeHeight =
-          max > 0 ? (entry.employeePaidUsd / max) * plotHeight : 0;
+          max > 0 ? (entry.employeePaidInr / max) * plotHeight : 0;
         const groupWidth = barWidth * 2 + gap;
         const groupX = padX + slot * index + (slot - groupWidth) / 2;
         const companyX = groupX;
@@ -383,8 +383,8 @@ function MonthlySplitChart({
               className={isHovered ? "fill-accent-strong" : "fill-accent"}
             >
               <title>{`${monthLabel(entry.month)} company paid: ${formatMoney(
-                entry.companyPaidUsd,
-                "USD",
+                entry.companyPaidInr,
+                "INR",
               )}`}</title>
             </path>
             <path
@@ -398,8 +398,8 @@ function MonthlySplitChart({
               className={isHovered ? "fill-info-strong" : "fill-info"}
             >
               <title>{`${monthLabel(entry.month)} employee paid: ${formatMoney(
-                entry.employeePaidUsd,
-                "USD",
+                entry.employeePaidInr,
+                "INR",
               )}`}</title>
             </path>
             <text
@@ -421,7 +421,7 @@ function MonthlySplitChart({
                   fontWeight={600}
                   className="fill-accent-strong"
                 >
-                  {formatCompact(entry.companyPaidUsd)}
+                  {formatCompact(entry.companyPaidInr)}
                 </text>
                 <text
                   x={employeeX + barWidth / 2}
@@ -431,7 +431,7 @@ function MonthlySplitChart({
                   fontWeight={600}
                   className="fill-info-strong"
                 >
-                  {formatCompact(entry.employeePaidUsd)}
+                  {formatCompact(entry.employeePaidInr)}
                 </text>
               </>
             )}
@@ -787,16 +787,16 @@ export default function Dashboard() {
     [rollup]
   );
   const monthMax = useMemo(
-    () => monthSeries.reduce((max, entry) => Math.max(max, entry.usd), 0),
+    () => monthSeries.reduce((max, entry) => Math.max(max, entry.inr), 0),
     [monthSeries]
   );
   const deptStats = useMemo(() => buildDeptStats(filtered), [filtered]);
-  const currentMonthAnimated = useCountUp(rollup?.currentMonthUsd ?? 0);
+  const currentMonthAnimated = useCountUp(rollup?.currentMonthInr ?? 0);
   const reportMonthMax = useMemo(
     () =>
       report
         ? report.months.reduce(
-            (max, m) => Math.max(max, m.companyPaidUsd, m.employeePaidUsd),
+            (max, m) => Math.max(max, m.companyPaidInr, m.employeePaidInr),
             0,
           )
         : 0,
@@ -944,7 +944,7 @@ export default function Dashboard() {
                     Monthly spend
                   </h2>
                   <span className="text-xs text-ink-faint">
-                    Project-tagged · USD
+                    Project-tagged · INR
                   </span>
                 </div>
                 {rollupLoading ? (
@@ -1097,7 +1097,7 @@ export default function Dashboard() {
           ) : rollup ? (
             <>
               <p className="mt-4 text-3xl font-semibold tracking-[-0.02em] tabular-nums text-ink">
-                {formatMoney(currentMonthAnimated, "USD")}
+                {formatMoney(currentMonthAnimated, "INR")}
               </p>
               <p className="mt-0.5 text-xs text-ink-faint">spent this month</p>
               {rollup.projects.length === 0 ? (
@@ -1127,13 +1127,13 @@ export default function Dashboard() {
                       </span>
                       <span className="flex flex-wrap items-center gap-4">
                         <span className="text-sm font-medium text-ink tabular-nums">
-                          {formatMoney(p.currentMonthUsd, "USD")}{" "}
+                          {formatMoney(p.currentMonthInr, "INR")}{" "}
                           <span className="font-normal text-ink-muted">
                             this month
                           </span>
                         </span>
                         <span className="text-sm text-ink-muted tabular-nums">
-                          {formatMoney(p.totalUsd, "USD")}{" "}
+                          {formatMoney(p.totalInr, "INR")}{" "}
                           <span className="text-ink-faint">total</span>
                         </span>
                         <span className="text-xs text-ink-faint">
@@ -1174,45 +1174,45 @@ export default function Dashboard() {
               <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   label="Company paid"
-                  value={report.companyPaidUsd}
+                  value={report.companyPaidInr}
                   valueClass="text-accent-strong"
                   chipClass="bg-accent-soft text-accent-strong"
                   icon={<TotalIcon />}
-                  format={(v) => formatMoney(v, "USD")}
+                  format={(v) => formatMoney(v, "INR")}
                 />
                 <StatCard
                   label="Employee paid"
-                  value={report.employeePaidUsd}
+                  value={report.employeePaidInr}
                   valueClass="text-info"
                   chipClass="bg-info-soft text-info-strong"
                   icon={<PaidIcon />}
-                  format={(v) => formatMoney(v, "USD")}
+                  format={(v) => formatMoney(v, "INR")}
                 />
                 <StatCard
                   label="Awaiting payment"
-                  value={report.approvedAwaitingUsd}
+                  value={report.approvedAwaitingInr}
                   valueClass="text-success"
                   chipClass="bg-success-soft text-success-strong"
                   icon={<CheckIcon />}
-                  format={(v) => formatMoney(v, "USD")}
+                  format={(v) => formatMoney(v, "INR")}
                 />
                 <StatCard
                   label="Pending"
-                  value={report.pendingUsd}
+                  value={report.pendingInr}
                   valueClass="text-warning"
                   chipClass="bg-warning-soft text-warning-strong"
                   icon={<ClockIcon />}
-                  format={(v) => formatMoney(v, "USD")}
+                  format={(v) => formatMoney(v, "INR")}
                 />
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border border-border bg-surface-sunken px-4 py-3 text-sm">
                 <span className="font-medium text-ink">Travel</span>
                 <span className="text-ink-muted tabular-nums">
-                  Est {formatMoney(report.travel.estimatedUsd, "USD")}
+                  Est {formatMoney(report.travel.estimatedInr, "INR")}
                 </span>
                 <span className="text-ink-faint">·</span>
                 <span className="text-ink-muted tabular-nums">
-                  Actual {formatMoney(report.travel.actualUsd, "USD")}
+                  Actual {formatMoney(report.travel.actualInr, "INR")}
                 </span>
                 {report.travel.variancePct !== null && (
                   <span

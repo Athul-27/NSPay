@@ -8,7 +8,7 @@ function rateFor(currency: string, rates: Record<string, number>): number {
   return rate === undefined ? 1 : rate;
 }
 
-function toUsdSnapshot(amount: number, rate: number): number {
+function toInrSnapshot(amount: number, rate: number): number {
   return Math.round(amount * rate * 100) / 100;
 }
 
@@ -16,7 +16,7 @@ async function main() {
   const rates = await fetchRates();
 
   const requests = await prisma.purchaseRequest.findMany({
-    where: { OR: [{ amountUsd: null }, { fxRateToUsd: null }] },
+    where: { OR: [{ amountInr: null }, { fxRateToInr: null }] },
     select: { id: true, amount: true, currency: true },
   });
   let requestsUpdated = 0;
@@ -24,13 +24,13 @@ async function main() {
     const rate = rateFor(row.currency, rates);
     await prisma.purchaseRequest.update({
       where: { id: row.id },
-      data: { amountUsd: toUsdSnapshot(Number(row.amount), rate), fxRateToUsd: rate },
+      data: { amountInr: toInrSnapshot(Number(row.amount), rate), fxRateToInr: rate },
     });
     requestsUpdated += 1;
   }
 
   const reimbursements = await prisma.reimbursement.findMany({
-    where: { OR: [{ amountUsd: null }, { fxRateToUsd: null }] },
+    where: { OR: [{ amountInr: null }, { fxRateToInr: null }] },
     select: { id: true, amount: true, currency: true },
   });
   let reimbursementsUpdated = 0;
@@ -38,7 +38,7 @@ async function main() {
     const rate = rateFor(row.currency, rates);
     await prisma.reimbursement.update({
       where: { id: row.id },
-      data: { amountUsd: toUsdSnapshot(Number(row.amount), rate), fxRateToUsd: rate },
+      data: { amountInr: toInrSnapshot(Number(row.amount), rate), fxRateToInr: rate },
     });
     reimbursementsUpdated += 1;
   }
@@ -46,7 +46,7 @@ async function main() {
   const travels = await prisma.travelRequest.findMany({
     where: {
       estimatedCost: { not: null },
-      OR: [{ estimatedCostUsd: null }, { fxRateToUsd: null }],
+      OR: [{ estimatedCostInr: null }, { fxRateToInr: null }],
     },
     select: { id: true, estimatedCost: true, currency: true },
   });
@@ -56,8 +56,8 @@ async function main() {
     await prisma.travelRequest.update({
       where: { id: row.id },
       data: {
-        estimatedCostUsd: toUsdSnapshot(Number(row.estimatedCost), rate),
-        fxRateToUsd: rate,
+        estimatedCostInr: toInrSnapshot(Number(row.estimatedCost), rate),
+        fxRateToInr: rate,
       },
     });
     travelsUpdated += 1;

@@ -14,17 +14,18 @@ vi.mock("../src/lib/prisma.js", () => ({
   },
 }));
 
-import { fxRateFor, usdSnapshot, planReroute } from "../src/services/lifecycle.js";
+import { fxRateFor, inrSnapshot, planReroute } from "../src/services/lifecycle.js";
 
-const RATES = { USD: 1, INR: 0.012, EUR: 1.08 };
+const RATES = { USD: 83.33, INR: 1, EUR: 90.09 };
 
 describe("fxRateFor", () => {
   it("returns the rate for a supported currency", () => {
-    expect(fxRateFor(RATES, "INR")).toBe(0.012);
+    expect(fxRateFor(RATES, "INR")).toBe(1);
+    expect(fxRateFor(RATES, "USD")).toBe(83.33);
   });
 
   it("is case-insensitive on currency", () => {
-    expect(fxRateFor(RATES, "eur")).toBe(1.08);
+    expect(fxRateFor(RATES, "eur")).toBe(90.09);
   });
 
   it("falls back to 1 for an unknown currency", () => {
@@ -32,21 +33,21 @@ describe("fxRateFor", () => {
   });
 });
 
-describe("usdSnapshot", () => {
+describe("inrSnapshot", () => {
   it("rounds to 2 decimals", () => {
-    expect(usdSnapshot(100, 0.012)).toBe(1.2);
-    expect(usdSnapshot(33.333, 1)).toBe(33.33);
-    expect(usdSnapshot(1234.5678, 1.08)).toBe(1333.33);
+    expect(inrSnapshot(100, 83.33)).toBe(8333);
+    expect(inrSnapshot(33.333, 1)).toBe(33.33);
+    expect(inrSnapshot(1234.5678, 90.09)).toBe(111222.21);
   });
 
   it("passes null through", () => {
-    expect(usdSnapshot(null, 1.08)).toBeNull();
+    expect(inrSnapshot(null, 90.09)).toBeNull();
   });
 
-  it("satisfies the snapshot invariant amountUsd = round2(amount * fxRateToUsd)", () => {
+  it("satisfies the snapshot invariant amountInr = round2(amount * fxRateToInr)", () => {
     const amount = 999.99;
-    const rate = 0.78;
-    expect(usdSnapshot(amount, rate)).toBe(Math.round(amount * rate * 100) / 100);
+    const rate = 83.33;
+    expect(inrSnapshot(amount, rate)).toBe(Math.round(amount * rate * 100) / 100);
   });
 });
 

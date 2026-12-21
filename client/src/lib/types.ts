@@ -54,6 +54,8 @@ export interface Reimbursement {
   id: string;
   amount: number;
   currency: string;
+  amountInr?: number | null;
+  fxRateToInr?: number | null;
   status: ReimbStatus;
   submittedAt: string;
   requester: ApproverRef;
@@ -85,6 +87,8 @@ export interface TravelRequest {
   travelers: number;
   estimatedCost: number | null;
   currency: string;
+  estimatedCostInr?: number | null;
+  fxRateToInr?: number | null;
   passportNumber: string | null;
   visaRequired: boolean;
   reimbursements?: Reimbursement[];
@@ -97,6 +101,8 @@ export interface PurchaseRequest {
   description: string;
   amount: number;
   currency: string;
+  amountInr?: number | null;
+  fxRateToInr?: number | null;
   quantity?: number | null;
   deadline?: string | null;
   projectId: string | null;
@@ -147,8 +153,8 @@ export interface ApprovalTemplate {
   name: string;
   requestType: RequestType;
   isActive: boolean;
-  minAmountUsd: number | null;
-  maxAmountUsd: number | null;
+  minAmountInr: number | null;
+  maxAmountInr: number | null;
   createdAt: string;
   steps: TemplateStep[];
 }
@@ -157,7 +163,7 @@ export interface BudgetPolicy {
   id: string;
   department: string;
   category: RequestType | null;
-  monthlyLimitUsd: number;
+  monthlyLimitInr: number;
   isActive: boolean;
 }
 
@@ -174,13 +180,13 @@ export interface ListParams {
 export interface ProjectBudget {
   projectId: string;
   name: string;
-  monthlyLimitUsd: number;
+  monthlyLimitInr: number;
   isActive: boolean;
 }
 
 export interface RateEntry {
   currency: string;
-  rateToUsd: number;
+  rateToInr: number;
   updatedAt: string;
 }
 
@@ -195,19 +201,27 @@ export interface DuplicateRequestWarning {
 
 export interface SpendReportMonth {
   month: string;
-  companyPaidUsd: number;
-  employeePaidUsd: number;
+  companyPaidInr: number;
+  employeePaidInr: number;
 }
 
 export interface SpendReport {
-  companyPaidUsd: number;
-  employeePaidUsd: number;
-  approvedAwaitingUsd: number;
-  pendingUsd: number;
+  companyPaidInr: number;
+  employeePaidInr: number;
+  approvedAwaitingInr: number;
+  pendingInr: number;
   travel: {
-    estimatedUsd: number;
-    actualUsd: number;
+    estimatedInr: number;
+    actualInr: number;
     variancePct: number | null;
   };
   months: SpendReportMonth[];
+}
+
+export interface BudgetVerdict {
+  allowed: boolean;
+  warning: string | null;
+  monthlySpendInr: number;
+  additionInr: number;
+  limitInr: number | null;
 }

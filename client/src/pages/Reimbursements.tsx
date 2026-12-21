@@ -66,7 +66,7 @@ interface ReceiptRow {
 const EMPTY_RECEIPT: ReceiptRow = {
   vendor: "",
   amount: "",
-  currency: "USD",
+  currency: "INR",
   date: "",
   category: "OTHER",
   file: null,
@@ -134,7 +134,7 @@ export default function Reimbursements() {
   const [error, setError] = useState<string | null>(null);
   const [travelRequestId, setTravelRequestId] = useState("");
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState("INR");
   const [receipts, setReceipts] = useState<ReceiptRow[]>([
     { ...EMPTY_RECEIPT },
   ]);

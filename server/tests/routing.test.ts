@@ -18,14 +18,14 @@ describe("needsAdminRouting", () => {
 describe("routing composition with pickTemplate", () => {
   const unbounded = {
     name: "general",
-    minAmountUsd: null,
-    maxAmountUsd: null,
+    minAmountInr: null,
+    maxAmountInr: null,
     steps: [{ approverId: "approver-1", stepOrder: 1 }],
   };
   const bounded = {
     name: "low",
-    minAmountUsd: null,
-    maxAmountUsd: 1000,
+    minAmountInr: null,
+    maxAmountInr: 1000,
     steps: [{ approverId: "approver-2", stepOrder: 1 }],
   };
 

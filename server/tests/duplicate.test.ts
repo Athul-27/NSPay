@@ -55,7 +55,7 @@ describe("findDuplicates", () => {
   });
 });
 
-const reqA = { createdById: "u1", amountUsd: 100, title: "Dell 27-inch Monitors (x4)" };
+const reqA = { createdById: "u1", amountInr: 100, title: "Dell 27-inch Monitors (x4)" };
 
 describe("isSimilarRequest", () => {
   it("requires the same creator", () => {
@@ -63,13 +63,13 @@ describe("isSimilarRequest", () => {
   });
 
   it("requires amounts within 1%", () => {
-    expect(isSimilarRequest(reqA, { ...reqA, amountUsd: 100.5 })).toBe(true);
-    expect(isSimilarRequest(reqA, { ...reqA, amountUsd: 102 })).toBe(false);
+    expect(isSimilarRequest(reqA, { ...reqA, amountInr: 100.5 })).toBe(true);
+    expect(isSimilarRequest(reqA, { ...reqA, amountInr: 102 })).toBe(false);
   });
 
   it("treats two zero amounts as equal and rejects a zero mismatch", () => {
-    expect(isSimilarRequest({ ...reqA, amountUsd: 0 }, { ...reqA, amountUsd: 0 })).toBe(true);
-    expect(isSimilarRequest({ ...reqA, amountUsd: 0 }, { ...reqA, amountUsd: 1 })).toBe(false);
+    expect(isSimilarRequest({ ...reqA, amountInr: 0 }, { ...reqA, amountInr: 0 })).toBe(true);
+    expect(isSimilarRequest({ ...reqA, amountInr: 0 }, { ...reqA, amountInr: 1 })).toBe(false);
   });
 
   it("matches on normalized title equality", () => {
@@ -93,8 +93,8 @@ describe("findDuplicateRequests", () => {
   it("returns only the similar rows", () => {
     const rows = [
       { ...reqA, id: 1 },
-      { ...reqA, id: 2, title: "Totally different thing", amountUsd: 900 },
-      { ...reqA, id: 3, title: "Dell 27-inch Monitors (x4)", amountUsd: 100 },
+      { ...reqA, id: 2, title: "Totally different thing", amountInr: 900 },
+      { ...reqA, id: 3, title: "Dell 27-inch Monitors (x4)", amountInr: 100 },
     ];
     const matches = findDuplicateRequests(reqA, rows);
     expect(matches.map((m) => m.id)).toEqual([1, 3]);
@@ -109,7 +109,7 @@ describe("findDuplicateRequests", () => {
 
 const semanticReq = {
   createdById: "u1",
-  amountUsd: 250,
+  amountInr: 250,
   title: "Quarterly cloud hosting fees",
   description: "AWS EC2 instances and S3 storage for production workloads in us-east-1",
 };
@@ -124,8 +124,8 @@ describe("isSimilarRequest semantic matching", () => {
   it("flags similar titles with the exact same amount", () => {
     expect(
       isSimilarRequest(
-        { createdById: "u1", amountUsd: 80, title: "Laptop Docking Station" },
-        { createdById: "u1", amountUsd: 80, title: "Docking Station for Laptop" }
+        { createdById: "u1", amountInr: 80, title: "Laptop Docking Station" },
+        { createdById: "u1", amountInr: 80, title: "Docking Station for Laptop" }
       )
     ).toBe(true);
   });
@@ -135,13 +135,13 @@ describe("isSimilarRequest semantic matching", () => {
       isSimilarRequest(
         {
           createdById: "u1",
-          amountUsd: 300,
+          amountInr: 300,
           title: "Standing Desks (x4)",
           description: "Ergonomic lumbar support cushions for home office chairs",
         },
         {
           createdById: "u1",
-          amountUsd: 300,
+          amountInr: 300,
           title: "Dell 27-inch Monitors (x4)",
           description: "Cloud hosting and database backup services for Q3",
         }
@@ -152,8 +152,8 @@ describe("isSimilarRequest semantic matching", () => {
   it("does not flag amounts 1.5% apart even with identical titles", () => {
     expect(
       isSimilarRequest(
-        { createdById: "u1", amountUsd: 100, title: "Conference tickets" },
-        { createdById: "u1", amountUsd: 101.5, title: "Conference tickets" }
+        { createdById: "u1", amountInr: 100, title: "Conference tickets" },
+        { createdById: "u1", amountInr: 101.5, title: "Conference tickets" }
       )
     ).toBe(false);
   });
@@ -163,23 +163,23 @@ describe("isSimilarRequest semantic matching", () => {
       "Repeated reimbursement for the same conference ticket bought twice by mistake";
     expect(
       isSimilarRequest(
-        { createdById: "u1", amountUsd: 80, title: "Conference ticket", description: longDescription },
-        { createdById: "u1", amountUsd: 80, title: "Conference ticket", description: "dup" }
+        { createdById: "u1", amountInr: 80, title: "Conference ticket", description: longDescription },
+        { createdById: "u1", amountInr: 80, title: "Conference ticket", description: "dup" }
       )
     ).toBe(true);
     expect(
       isSimilarRequest(
-        { createdById: "u1", amountUsd: 80, title: "Conference ticket", description: longDescription },
-        { createdById: "u1", amountUsd: 80, title: "Printer paper boxes", description: "   " }
+        { createdById: "u1", amountInr: 80, title: "Conference ticket", description: longDescription },
+        { createdById: "u1", amountInr: 80, title: "Printer paper boxes", description: "   " }
       )
     ).toBe(false);
   });
 
   it("behaves like the original matcher when neither side has a description", () => {
-    const legacy = { createdById: "u1", amountUsd: 50, title: "Team lunch" };
+    const legacy = { createdById: "u1", amountInr: 50, title: "Team lunch" };
     expect(isSimilarRequest(legacy, { ...legacy, title: "team   LUNCH" })).toBe(true);
     expect(isSimilarRequest(legacy, { ...legacy, title: "Team lunch - July" })).toBe(true);
-    expect(isSimilarRequest(legacy, { ...legacy, amountUsd: 50.4 })).toBe(true);
+    expect(isSimilarRequest(legacy, { ...legacy, amountInr: 50.4 })).toBe(true);
     expect(isSimilarRequest(legacy, { ...legacy, title: "Server rack cooling fans" })).toBe(false);
   });
 });
@@ -187,7 +187,7 @@ describe("isSimilarRequest semantic matching", () => {
 describe("findDuplicateRequests with descriptions", () => {
   const incoming = {
     createdById: "u1",
-    amountUsd: 250,
+    amountInr: 250,
     title: "Vendor audit travel",
     description:
       "Flights and hotel for the annual vendor audit in Singapore including ground transport",
@@ -199,7 +199,7 @@ describe("findDuplicateRequests with descriptions", () => {
       {
         id: 2,
         createdById: "u1",
-        amountUsd: 250,
+        amountInr: 250,
         title: "Catering invoice office party",
         description:
           "Completely unrelated catering invoice for the office party last friday evening",
@@ -210,7 +210,7 @@ describe("findDuplicateRequests with descriptions", () => {
   });
 
   it("still matches on title when rows lack descriptions", () => {
-    const rows = [{ id: 1, createdById: "u1", amountUsd: 250, title: "Vendor audit travel" }];
+    const rows = [{ id: 1, createdById: "u1", amountInr: 250, title: "Vendor audit travel" }];
     const matches = findDuplicateRequests(incoming, rows);
     expect(matches.map((m) => m.id)).toEqual([1]);
   });

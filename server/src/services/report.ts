@@ -1,23 +1,23 @@
 export interface ReportRequestRow {
   status: string;
-  amountUsd: number;
+  amountInr: number;
   createdAt: Date;
 }
 
 export interface ReportReimbursementRow {
   status: string;
-  amountUsd: number;
+  amountInr: number;
   submittedAt: Date;
   travelCreatedAt: Date | null;
 }
 
 export interface ReportTravelReimbursementRow {
   status: string;
-  amountUsd: number;
+  amountInr: number;
 }
 
 export interface ReportTravelRow {
-  estimatedCostUsd: number | null;
+  estimatedCostInr: number | null;
   reimbursements: ReportTravelReimbursementRow[];
 }
 
@@ -28,16 +28,16 @@ export interface ReportInput {
 }
 
 export interface ReportResult {
-  companyPaidUsd: number;
-  employeePaidUsd: number;
-  approvedAwaitingUsd: number;
-  pendingUsd: number;
+  companyPaidInr: number;
+  employeePaidInr: number;
+  approvedAwaitingInr: number;
+  pendingInr: number;
   travel: {
-    estimatedUsd: number;
-    actualUsd: number;
+    estimatedInr: number;
+    actualInr: number;
     variancePct: number | null;
   };
-  months: Array<{ month: string; companyPaidUsd: number; employeePaidUsd: number }>;
+  months: Array<{ month: string; companyPaidInr: number; employeePaidInr: number }>;
 }
 
 function round2(value: number): number {
@@ -54,64 +54,64 @@ export function buildReport(input: ReportInput, _now: Date): ReportResult {
   let employeePaid = 0;
   let approvedAwaiting = 0;
 
-  const months = new Map<string, { companyPaidUsd: number; employeePaidUsd: number }>();
+  const months = new Map<string, { companyPaidInr: number; employeePaidInr: number }>();
 
   for (const row of input.requests) {
     if (row.status === "PAID") {
-      companyPaid += row.amountUsd;
+      companyPaid += row.amountInr;
       const key = monthKey(row.createdAt);
-      const entry = months.get(key) ?? { companyPaidUsd: 0, employeePaidUsd: 0 };
-      entry.companyPaidUsd += row.amountUsd;
+      const entry = months.get(key) ?? { companyPaidInr: 0, employeePaidInr: 0 };
+      entry.companyPaidInr += row.amountInr;
       months.set(key, entry);
     } else if (row.status === "PENDING" || row.status === "APPROVED") {
-      pending += row.amountUsd;
+      pending += row.amountInr;
     }
   }
 
   for (const row of input.reimbursements) {
     if (row.status === "PAID") {
-      employeePaid += row.amountUsd;
+      employeePaid += row.amountInr;
       const key = monthKey(row.travelCreatedAt ?? row.submittedAt);
-      const entry = months.get(key) ?? { companyPaidUsd: 0, employeePaidUsd: 0 };
-      entry.employeePaidUsd += row.amountUsd;
+      const entry = months.get(key) ?? { companyPaidInr: 0, employeePaidInr: 0 };
+      entry.employeePaidInr += row.amountInr;
       months.set(key, entry);
     } else if (row.status === "APPROVED") {
-      approvedAwaiting += row.amountUsd;
+      approvedAwaiting += row.amountInr;
     }
   }
 
-  let estimatedUsd = 0;
-  let actualUsd = 0;
+  let estimatedInr = 0;
+  let actualInr = 0;
   for (const row of input.travel) {
     const qualifying = row.reimbursements.filter(
       (r) => r.status === "APPROVED" || r.status === "PAID"
     );
     if (qualifying.length === 0) continue;
-    if (row.estimatedCostUsd !== null) estimatedUsd += row.estimatedCostUsd;
-    for (const r of qualifying) actualUsd += r.amountUsd;
+    if (row.estimatedCostInr !== null) estimatedInr += row.estimatedCostInr;
+    for (const r of qualifying) actualInr += r.amountInr;
   }
 
   let variancePct: number | null = null;
-  if (estimatedUsd > 0) {
-    variancePct = Math.round(((actualUsd - estimatedUsd) / estimatedUsd) * 1000) / 10;
+  if (estimatedInr > 0) {
+    variancePct = Math.round(((actualInr - estimatedInr) / estimatedInr) * 1000) / 10;
   }
 
   const monthsSorted = [...months.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, entry]) => ({
       month,
-      companyPaidUsd: round2(entry.companyPaidUsd),
-      employeePaidUsd: round2(entry.employeePaidUsd),
+      companyPaidInr: round2(entry.companyPaidInr),
+      employeePaidInr: round2(entry.employeePaidInr),
     }));
 
   return {
-    companyPaidUsd: round2(companyPaid),
-    employeePaidUsd: round2(employeePaid),
-    approvedAwaitingUsd: round2(approvedAwaiting),
-    pendingUsd: round2(pending),
+    companyPaidInr: round2(companyPaid),
+    employeePaidInr: round2(employeePaid),
+    approvedAwaitingInr: round2(approvedAwaiting),
+    pendingInr: round2(pending),
     travel: {
-      estimatedUsd: round2(estimatedUsd),
-      actualUsd: round2(actualUsd),
+      estimatedInr: round2(estimatedInr),
+      actualInr: round2(actualInr),
       variancePct,
     },
     months: monthsSorted,

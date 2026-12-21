@@ -63,16 +63,16 @@ const templateSchema = z
       name: z.string().min(2).max(120),
       requestType: z.enum(["MATERIAL", "SERVICE", "TRAVEL", "MISC"]),
       approverIds: z.array(z.string().min(1)).min(1).max(10),
-      minAmountUsd: z.number().positive().optional(),
-      maxAmountUsd: z.number().positive().optional(),
+      minAmountInr: z.number().positive().optional(),
+      maxAmountInr: z.number().positive().optional(),
     }),
   })
   .refine(
     (s) =>
-      s.body.minAmountUsd === undefined ||
-      s.body.maxAmountUsd === undefined ||
-      s.body.minAmountUsd <= s.body.maxAmountUsd,
-    { message: "minAmountUsd must be less than or equal to maxAmountUsd", path: ["body"] }
+      s.body.minAmountInr === undefined ||
+      s.body.maxAmountInr === undefined ||
+      s.body.minAmountInr <= s.body.maxAmountInr,
+    { message: "minAmountInr must be less than or equal to maxAmountInr", path: ["body"] }
   );
 
 router.post("/templates", validate(templateSchema), async (req, res, next) => {
@@ -82,16 +82,16 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         name: string;
         requestType: string;
         approverIds: string[];
-        minAmountUsd?: number;
-        maxAmountUsd?: number;
+        minAmountInr?: number;
+        maxAmountInr?: number;
       };
     };
     const template = await prisma.approvalTemplate.create({
       data: {
         name: body.name,
         requestType: body.requestType as "MATERIAL",
-        minAmountUsd: body.minAmountUsd ?? null,
-        maxAmountUsd: body.maxAmountUsd ?? null,
+        minAmountInr: body.minAmountInr ?? null,
+        maxAmountInr: body.maxAmountInr ?? null,
         steps: {
           create: body.approverIds.map((approverId, i) => ({ approverId, stepOrder: i + 1 })),
         },
@@ -106,8 +106,8 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         id: t.id,
         name: t.name,
         type: t.requestType,
-        minAmountUsd: t.minAmountUsd,
-        maxAmountUsd: t.maxAmountUsd,
+        minAmountInr: t.minAmountInr,
+        maxAmountInr: t.maxAmountInr,
         isActive: t.isActive,
       }))
     );
@@ -133,8 +133,8 @@ router.patch("/templates/:id", async (req, res, next) => {
         id: t.id,
         name: t.name,
         type: t.requestType,
-        minAmountUsd: t.minAmountUsd,
-        maxAmountUsd: t.maxAmountUsd,
+        minAmountInr: t.minAmountInr,
+        maxAmountInr: t.maxAmountInr,
         isActive: t.isActive,
       }))
     );
@@ -147,7 +147,7 @@ router.patch("/templates/:id", async (req, res, next) => {
 router.get("/policies", async (_req, res, next) => {
   try {
     const policies = await prisma.budgetPolicy.findMany({ orderBy: { department: "asc" } });
-    res.json({ policies: policies.map((p) => ({ ...p, monthlyLimitUsd: Number(p.monthlyLimitUsd) })) });
+    res.json({ policies: policies.map((p) => ({ ...p, monthlyLimitInr: Number(p.monthlyLimitInr) })) });
   } catch (e) {
     next(e);
   }
@@ -157,21 +157,21 @@ const policySchema = z.object({
   body: z.object({
     department: z.string().min(2).max(80),
     category: z.enum(["MATERIAL", "SERVICE", "TRAVEL", "MISC"]).nullish(),
-    monthlyLimitUsd: z.number().positive(),
+    monthlyLimitInr: z.number().positive(),
   }),
 });
 
 router.post("/policies", validate(policySchema), async (req, res, next) => {
   try {
-    const { body } = req.validated as { body: { department: string; category?: string | null; monthlyLimitUsd: number } };
+    const { body } = req.validated as { body: { department: string; category?: string | null; monthlyLimitInr: number } };
     const policy = await prisma.budgetPolicy.create({
       data: {
         department: body.department,
         category: body.category ?? null,
-        monthlyLimitUsd: body.monthlyLimitUsd,
+        monthlyLimitInr: body.monthlyLimitInr,
       },
     });
-    res.status(201).json({ policy: { ...policy, monthlyLimitUsd: Number(policy.monthlyLimitUsd) } });
+    res.status(201).json({ policy: { ...policy, monthlyLimitInr: Number(policy.monthlyLimitInr) } });
   } catch (e) {
     next(e);
   }
@@ -190,7 +190,7 @@ router.get("/projects", async (_req, res, next) => {
   try {
     const projects = await prisma.projectBudget.findMany({ orderBy: { name: "asc" } });
     res.json({
-      projects: projects.map((p) => ({ ...p, monthlyLimitUsd: Number(p.monthlyLimitUsd) })),
+      projects: projects.map((p) => ({ ...p, monthlyLimitInr: Number(p.monthlyLimitInr) })),
     });
   } catch (e) {
     next(e);
@@ -201,14 +201,14 @@ const projectSchema = z.object({
   body: z.object({
     projectId: z.string().min(2).max(60),
     name: z.string().min(2).max(120),
-    monthlyLimitUsd: z.number().positive(),
+    monthlyLimitInr: z.number().positive(),
   }),
 });
 
 router.post("/projects", validate(projectSchema), async (req, res, next) => {
   try {
     const { body } = req.validated as {
-      body: { projectId: string; name: string; monthlyLimitUsd: number };
+      body: { projectId: string; name: string; monthlyLimitInr: number };
     };
     const existing = await prisma.projectBudget.findUnique({
       where: { projectId: body.projectId },
@@ -217,7 +217,7 @@ router.post("/projects", validate(projectSchema), async (req, res, next) => {
     const project = await prisma.projectBudget.create({ data: body });
     res
       .status(201)
-      .json({ project: { ...project, monthlyLimitUsd: Number(project.monthlyLimitUsd) } });
+      .json({ project: { ...project, monthlyLimitInr: Number(project.monthlyLimitInr) } });
   } catch (e) {
     next(e);
   }
@@ -226,7 +226,7 @@ router.post("/projects", validate(projectSchema), async (req, res, next) => {
 const projectUpdateSchema = z.object({
   body: z.object({
     name: z.string().min(2).max(120).optional(),
-    monthlyLimitUsd: z.number().positive().optional(),
+    monthlyLimitInr: z.number().positive().optional(),
     isActive: z.boolean().optional(),
   }),
 });
@@ -234,13 +234,13 @@ const projectUpdateSchema = z.object({
 router.put("/projects/:projectId", validate(projectUpdateSchema), async (req, res, next) => {
   try {
     const { body } = req.validated as {
-      body: { name?: string; monthlyLimitUsd?: number; isActive?: boolean };
+      body: { name?: string; monthlyLimitInr?: number; isActive?: boolean };
     };
     const projectId = String(req.params.projectId);
     const existing = await prisma.projectBudget.findUnique({ where: { projectId } });
     if (!existing) throw new AppError(404, "Project budget not found");
     const project = await prisma.projectBudget.update({ where: { projectId }, data: body });
-    res.json({ project: { ...project, monthlyLimitUsd: Number(project.monthlyLimitUsd) } });
+    res.json({ project: { ...project, monthlyLimitInr: Number(project.monthlyLimitInr) } });
   } catch (e) {
     next(e);
   }
@@ -264,7 +264,7 @@ router.get("/rates", async (_req, res, next) => {
     res.json({
       rates: rates.map((r) => ({
         currency: r.currency,
-        rateToUsd: Number(r.rateToUsd),
+        rateToInr: Number(r.rateToInr),
         updatedAt: r.updatedAt,
       })),
     });
@@ -274,23 +274,23 @@ router.get("/rates", async (_req, res, next) => {
 });
 
 const rateSchema = z.object({
-  body: z.object({ rateToUsd: z.number().positive() }),
+  body: z.object({ rateToInr: z.number().positive() }),
 });
 
 router.put("/rates/:currency", validate(rateSchema), async (req, res, next) => {
   try {
-    const { body } = req.validated as { body: { rateToUsd: number } };
+    const { body } = req.validated as { body: { rateToInr: number } };
     const currency = String(req.params.currency).toUpperCase();
     const rate = await prisma.rate.upsert({
       where: { currency },
-      update: { rateToUsd: body.rateToUsd },
-      create: { currency, rateToUsd: body.rateToUsd },
+      update: { rateToInr: body.rateToInr },
+      create: { currency, rateToInr: body.rateToInr },
     });
     invalidateRateCache();
     res.json({
       rate: {
         currency: rate.currency,
-        rateToUsd: Number(rate.rateToUsd),
+        rateToInr: Number(rate.rateToInr),
         updatedAt: rate.updatedAt,
       },
     });

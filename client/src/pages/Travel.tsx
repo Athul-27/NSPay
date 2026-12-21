@@ -72,7 +72,7 @@ export default function Travel() {
     title: "",
     description: "",
     amount: "",
-    currency: "USD",
+    currency: "INR",
     department: user?.department ?? "",
     projectId: "",
     origin: "",

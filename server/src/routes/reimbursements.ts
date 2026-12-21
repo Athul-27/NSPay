@@ -82,8 +82,8 @@ router.post("/", receiptUpload.array("files", 5), validate(createSchema), async 
     }
 
     const rates = await fetchRates();
-    const fxRateToUsd = rates[body.currency] ?? 1;
-    const amountUsd = Math.round(body.amount * fxRateToUsd * 100) / 100;
+    const fxRateToInr = rates[body.currency] ?? 1;
+    const amountInr = Math.round(body.amount * fxRateToInr * 100) / 100;
 
     const reimbursement = await prisma.reimbursement.create({
       data: {
@@ -91,8 +91,8 @@ router.post("/", receiptUpload.array("files", 5), validate(createSchema), async 
         requesterId: req.user!.id,
         amount: body.amount,
         currency: body.currency,
-        amountUsd,
-        fxRateToUsd,
+        amountInr,
+        fxRateToInr,
           receipts: {
             create: files.map((f, i) => ({
               filePath: f.filename,
