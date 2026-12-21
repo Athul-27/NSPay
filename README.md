@@ -24,7 +24,7 @@ monthly project spend in USD. 🚀
 [![Tailwind v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
 
-[![Tests](https://img.shields.io/badge/unit_tests-82_passing-22c55e?style=flat-square)](#-running-tests)
+[![Tests](https://img.shields.io/badge/unit_tests-152_passing-22c55e?style=flat-square)](#-running-tests)
 [![Status](https://img.shields.io/badge/status-demo_ready-b91c1c?style=flat-square)](#-the-60-second-demo)
 [![AI](https://img.shields.io/badge/AI_intake-LLM_swappable-a855f7?style=flat-square)](#-notes--future-proofing)
 [![Currencies](https://img.shields.io/badge/currencies-9_to_USD-f59e0b?style=flat-square)](#-features)
@@ -99,7 +99,7 @@ travel requests to the Travel page.
 | 🗄️ Data | **PostgreSQL 18** · **Prisma 6** |
 | 🔐 Auth | JWT (12h) · bcryptjs · role guards (REQUESTER / APPROVER / ADMIN) |
 | 📤 Reports | ExcelJS · PDFKit |
-| 🧪 Tests | Vitest — **82 unit tests** |
+| 🧪 Tests | Vitest — **152 unit tests** |
 
 ---
 
@@ -169,7 +169,7 @@ npm install
 npm run dev                 # → http://localhost:5173
 ```
 
-The dev server proxies `/api` and `/uploads` to port `4000`.
+The dev server proxies `/api` to port `4000`.
 
 ---
 
@@ -226,6 +226,7 @@ The dev server proxies `/api` and `/uploads` to port `4000`.
 | ✏️ PATCH | `/api/requests/:id` | edit an editable request (owner only) |
 | 🚫 POST | `/api/requests/:id/cancel` | cancel own request → **CANCELLED** |
 | 🧾 POST | `/api/requests/:id/receipts` | attach up to 5 categorized receipt files (multipart) |
+| 🔐 GET | `/api/receipts/:id/file` | private receipt download — JWT + authz (creator / step-approver / admin / reimbursement requester) |
 | ✅ POST | `/api/requests/:id/approve` · `/reject` | current-step approver only, advances chain |
 | 🔄 PATCH | `/api/requests/:id/status` | submit draft · mark paid (admin) |
 | 🧠 POST | `/api/intake` | AI: NL description → structured draft + confidence |
@@ -234,6 +235,7 @@ The dev server proxies `/api` and `/uploads` to port `4000`.
 | 🧾 POST/GET | `/api/reimbursements` | multipart claim w/ up to 5 categorized receipt files |
 | 👯 GET | `/api/reimbursements/duplicates` | duplicate-receipt report |
 | ✅ POST | `/api/reimbursements/:id/approve` · `/reject` | approver/admin decision |
+| 💳 POST | `/api/reimbursements/:id/pay` | admin: APPROVED → **PAID** (else 409) |
 | 🔔 GET | `/api/notifications` · POST `/:id/read` · `/read-all` | in-app feed |
 | 📁 GET | `/api/projects` | active project budgets (for the request form) |
 | 📊 GET | `/api/dashboard/rollup` | monthly USD rollup (department/project/status/date filters) |
@@ -259,8 +261,8 @@ Hackathon/
 │   │   │                      # duplicate · export · notifications · status · report
 │   │   ├── middleware/        # JWT auth · zod validation · error handler
 │   │   └── lib/               # prisma · rates · uploads · serialize · errors · paths
-│   ├── tests/                 # 🧪 Vitest (82)
-│   └── uploads/               # 🧾 receipt files (served at /uploads)
+│   ├── tests/                 # 🧪 Vitest (152)
+│   └── uploads/               # 🧾 receipt files (private - authenticated download only)
 └── client/
     └── src/
         ├── pages/             # Login · Register · Dashboard · NewRequest · Requests
@@ -276,9 +278,113 @@ Hackathon/
 ## 🧪 Running Tests
 
 ```bash
-cd server && npx vitest run        # ✅ 82 passing
+cd server && npx vitest run        # ✅ 152 passing
 cd client && npm run build         # production build (tsc + vite)
 ```
+
+---
+
+## 🔒 Security & Integrity (Round 2)
+
+> [!IMPORTANT]
+> **Receipt files are no longer public.** The `/uploads` static mount is
+> gone. Files download **only** via authenticated
+> **`GET /api/receipts/:id/file`** (JWT required).
+
+| Viewer | Access |
+|---|---|
+| 👑 ADMIN | ✅ 200 |
+| 📦 Request creator | ✅ 200 |
+| ✅ Request step-approver (any step) | ✅ 200 |
+| 🧾 Reimbursement requester | ✅ 200 |
+| 🚫 Unrelated authenticated user | 403 |
+| 🔒 Anonymous | 401 |
+| ❓ Missing file / path escape | 404 (path containment under the uploads dir) |
+
+`filePath` is stripped from **every** API response (`server/src/lib/redact.ts`);
+the client downloads via Bearer blob fetch (`downloadFile` in
+`client/src/lib/api.ts`).
+
+### 🛂 Passport masking
+
+Travel passports are masked for non-owner, non-admin viewers —
+`M4521879` → `M*****79` (first 1 + last 2 chars). The owner and admins see
+the full number. Masking is display-layer redaction; the stored value is
+unchanged.
+
+### 🚦 Fail-closed approval routing
+
+No matching template **never** auto-approves anymore: the request routes to
+an **ADMIN step** (`templateId: null`) for explicit human review, or returns
+**422** when no admin exists. Missing configuration degrades to review,
+never to auto-approval.
+
+### 💳 New endpoint: mark reimbursement paid
+
+**`POST /api/reimbursements/:id/pay`** — ADMIN only. `APPROVED → PAID`,
+anything else **409** `"Reimbursement is not approved for payment"`. Notifies
+the requester. Completes the reimbursement lifecycle so `employeePaid` means
+*actually paid*.
+
+### 📈 Report semantics (revised)
+
+| Field | Definition |
+|---|---|
+| `employeePaidUsd` + monthly employee-paid | **PAID** reimbursements only |
+| `approvedAwaitingUsd` **(new, top-level)** | **APPROVED** reimbursements awaiting payment |
+| Travel variance "actual" | **APPROVED/PAID** reimbursements only |
+| Monthly reimbursement bucketing | By the parent travel's `createdAt` (falls back to the reimbursement's `submittedAt`) |
+
+The dashboard adds an **Awaiting payment** tile, and 409 responses toast
+with an auto-refresh.
+
+### ⚔️ 409 conflict semantics (guards)
+
+| Action | Guard | Message |
+|---|---|---|
+| Decide an already-decided step | double-decide | `Approval step already decided - refresh and try again` |
+| Edit after a decision | edit-after-progress | `Request changed - refresh and try again` |
+| Cancel after finalization | cancel-after-final | `Request already finalized - refresh and try again` |
+| Pay a non-approved reimbursement | mark-paid | `Reimbursement is not approved for payment` |
+
+Decisions use transactional conditional updates — concurrent double-clicks
+can no longer advance a chain twice (verified live: parallel approvals yield
+one `200` + one `409`). Editing a **PENDING** request that changes
+amount/currency re-routes the chain (steps are rebuilt only while still
+PENDING).
+
+### 💱 FX snapshots
+
+USD amounts are snapshotted at write time, so history never drifts when an
+admin edits a rate later:
+
+| Model | Snapshot fields |
+|---|---|
+| `PurchaseRequest`, `Reimbursement` | `amountUsd` + `fxRateToUsd` |
+| `TravelRequest` | `estimatedCostUsd` + `fxRateToUsd` |
+
+Written at create/submit/edit; read with fallback to live rates for legacy
+rows. Backfill history once:
+
+```bash
+cd server && npm run db:backfill-usd
+```
+
+### ⚠️ Template overlap warnings
+
+Active approval templates with overlapping amount bands are allowed
+(seeded overlaps are intentional) but **advisory**: admin template
+create/update returns `warnings: string[]` naming the overlapping pairs,
+and the Templates tab shows a banner. `pickTemplate` resolves overlaps
+deterministically (most bounds first, then narrowest band).
+
+### 🧹 Duplicate hygiene
+
+- **Semantic request dedupe**: a near-copy matches when the USD amount is
+  within **1%** AND title Jaccard ≥ **0.5** OR description Jaccard ≥ **0.8**
+  (same requester, recent window) — surfaced as a dismissible warning.
+- **Orphaned upload cleanup**: files are unlinked when the DB write fails;
+  the duplicate receipt scan is scoped instead of table-wide.
 
 ---
 
@@ -296,7 +402,8 @@ cd client && npm run build         # production build (tsc + vite)
 
 > [!NOTE]
 > **Uploads** — receipts are stored on local disk under `server/uploads`
-> (created on startup) and served at `/uploads`. For production: swap to
+> (created on startup) and are **not publicly served**: files download only
+> via authenticated `GET /api/receipts/:id/file`. For production: swap to
 > object storage (S3-compatible).
 
 > [!IMPORTANT]
