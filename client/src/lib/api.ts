@@ -21,6 +21,7 @@ import type {
 } from "./types";
 
 const TOKEN_KEY = "hackathon_token";
+const REFRESH_TOKEN_KEY = "hackathon_refresh_token";
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -29,6 +30,20 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+export function setRefreshToken(token: string | null): void {
+  if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token);
+  else localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+export function clearTokens(): void {
+  setToken(null);
+  setRefreshToken(null);
 }
 
 export class ApiError extends Error {
@@ -43,17 +58,54 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
+function isAuthEndpoint(path: string): boolean {
+  return (
+    path.startsWith("/api/auth/login") ||
+    path.startsWith("/api/auth/register") ||
+    path.startsWith("/api/auth/refresh")
+  );
+}
+
+let refreshPromise: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async (): Promise<boolean> => {
+    try {
+      const refreshToken = getRefreshToken();
+      if (!refreshToken) return false;
+      const res = await fetch("/api/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json().catch(() => null)) as
+        | { token?: string; refreshToken?: string }
+        | null;
+      if (!data?.token || !data.refreshToken) return false;
+      setToken(data.token);
+      setRefreshToken(data.refreshToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
+async function fetchWithAuth(
   path: string,
   init: { method?: string; body?: unknown; form?: FormData } = {}
-): Promise<T> {
+): Promise<Response> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  let res: Response;
   try {
-    res = await fetch(path, {
+    return await fetch(path, {
       method: init.method ?? (init.form || init.body !== undefined ? "POST" : "GET"),
       headers: init.form ? headers : { ...headers, "Content-Type": "application/json" },
       body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
@@ -61,15 +113,9 @@ async function request<T>(
   } catch {
     throw new ApiError(0, "Network error - is the API server running on port 4000?");
   }
+}
 
-  if (res.status === 401 && !path.startsWith("/api/auth")) {
-    setToken(null);
-    if (!window.location.pathname.startsWith("/login")) {
-      window.location.href = "/login";
-    }
-    throw new ApiError(401, "Session expired, please log in again");
-  }
-
+async function parseResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
 
   const data = (await res.json().catch(() => null)) as { error?: string; details?: unknown } | null;
@@ -80,11 +126,41 @@ async function request<T>(
   return data as T;
 }
 
+async function request<T>(
+  path: string,
+  init: { method?: string; body?: unknown; form?: FormData } = {},
+  retried = false
+): Promise<T> {
+  const res = await fetchWithAuth(path, init);
+
+  if (res.status === 401 && !retried && !isAuthEndpoint(path) && getRefreshToken()) {
+    if (await refreshSession()) {
+      return request<T>(path, init, true);
+    }
+  }
+
+  if (res.status === 401 && !isAuthEndpoint(path)) {
+    clearTokens();
+    if (!window.location.pathname.startsWith("/login")) {
+      window.location.href = "/login";
+    }
+    throw new ApiError(401, "Session expired, please log in again");
+  }
+
+  return parseResponse<T>(res);
+}
+
 export async function downloadFile(path: string, filename?: string): Promise<void> {
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(path, { headers });
+  const makeHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
+  let res = await fetch(path, { headers: makeHeaders() });
+  if (res.status === 401 && getRefreshToken() && (await refreshSession())) {
+    res = await fetch(path, { headers: makeHeaders() });
+  }
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as
       | { message?: string; error?: string }
@@ -114,7 +190,34 @@ function toQuery(params?: ListParams): string {
 
 export interface AuthResponse {
   token: string;
+  refreshToken: string;
   user: User;
+}
+
+export async function logout(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  const token = getToken();
+  if (!refreshToken || !token) return;
+  try {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+  }
+}
+
+export async function logoutAll(): Promise<void> {
+  const token = getToken();
+  if (!token) return;
+  try {
+    await fetch("/api/auth/logout-all", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+  }
 }
 
 export function login(email: string, password: string): Promise<AuthResponse> {
@@ -142,6 +245,21 @@ export function listRequests(params?: ListParams): Promise<{ requests: PurchaseR
 
 export function getRequest(id: string): Promise<{ request: PurchaseRequest }> {
   return request<{ request: PurchaseRequest }>(`/api/requests/${id}`);
+}
+
+export interface AuditEntry {
+  id: string;
+  actorId: string | null;
+  actorEmail: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export function getRequestAudit(id: string): Promise<{ audit: AuditEntry[] }> {
+  return request<{ audit: AuditEntry[] }>(`/api/requests/${id}/audit`);
 }
 
 export interface CreateRequestInput {
@@ -252,6 +370,49 @@ export function uploadRequestReceipts(
 
 export function pendingApprovals(): Promise<{ requests: PurchaseRequest[] }> {
   return request<{ requests: PurchaseRequest[] }>("/api/approvals/pending");
+}
+
+export type BulkDecision = "APPROVE" | "REJECT";
+
+export interface BulkDecideResult {
+  requestId: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface BulkDecideResponse {
+  results: BulkDecideResult[];
+}
+
+export function bulkDecide(
+  requestIds: string[],
+  decision: BulkDecision,
+  comment?: string
+): Promise<BulkDecideResponse> {
+  return request<BulkDecideResponse>("/api/approvals/bulk-decide", {
+    body: {
+      requestIds,
+      decision,
+      ...(comment ? { comment } : {}),
+    },
+  });
+}
+
+export interface RequestComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: { id: string; name: string; email: string } | null;
+}
+
+export function getComments(id: string): Promise<{ comments: RequestComment[] }> {
+  return request<{ comments: RequestComment[] }>(`/api/requests/${id}/comments`);
+}
+
+export function addComment(id: string, body: string): Promise<{ comment: RequestComment }> {
+  return request<{ comment: RequestComment }>(`/api/requests/${id}/comments`, {
+    body: { body },
+  });
 }
 
 export function intake(description: string): Promise<{ result: IntakeResult }> {

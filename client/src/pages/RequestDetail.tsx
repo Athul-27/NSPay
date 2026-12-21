@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   ApiError,
+  addComment,
   approveRequest,
   cancelRequest,
   downloadFile,
@@ -9,13 +10,16 @@ import {
   formatDate,
   formatDateTime,
   formatMoney,
+  getComments,
   getRequest,
+  getRequestAudit,
   rejectRequest,
   updateRequest,
   updateRequestStatus,
   uploadRequestReceipts,
 } from "../lib/api";
 import type { PurchaseRequest, ReceiptCategory } from "../lib/types";
+import type { AuditEntry, RequestComment } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import {
   Badge,
@@ -221,6 +225,56 @@ function TimelineNode({ kind }: { kind: TimelineKind }) {
   );
 }
 
+function auditSummary(details: AuditEntry["details"]): string {
+  if (!details) return "";
+  const parts: string[] = [];
+  const before = details.before as Record<string, unknown> | undefined;
+  const after = details.after as Record<string, unknown> | undefined;
+  if (before?.status && after?.status && before.status !== after.status) {
+    parts.push(`Status ${String(before.status)} → ${String(after.status)}`);
+  }
+  if (
+    before?.amount !== undefined &&
+    after?.amount !== undefined &&
+    before.amount !== after.amount
+  ) {
+    parts.push(
+      `Amount ${String(before.amount)} → ${String(after.amount)} ${String(after.currency ?? details.currency ?? "")}`.trim()
+    );
+  } else if (typeof details.amount === "number" || typeof details.amount === "string") {
+    parts.push(`${String(details.amount)} ${String(details.currency ?? "")}`.trim());
+  }
+  if (details.beforeTemplateId !== undefined || details.afterTemplateId !== undefined) {
+    parts.push(
+      `Template ${String(details.beforeTemplateId ?? "none")} → ${String(details.afterTemplateId ?? "none")}`
+    );
+  }
+  if (typeof details.stepOrder === "number") parts.push(`Step ${details.stepOrder}`);
+  if (typeof details.nextStepOrder === "number") {
+    parts.push(`Next step ${details.nextStepOrder}`);
+  }
+  if (typeof details.title === "string" && details.title) parts.push(details.title);
+  if (typeof details.comment === "string" && details.comment) {
+    parts.push(`“${details.comment}”`);
+  }
+  if (typeof details.reason === "string" && details.reason) parts.push(details.reason);
+  return parts.join(" · ");
+}
+
+function relativeTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return formatDateTime(value);
+}
+
 export default function RequestDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -253,6 +307,33 @@ export default function RequestDetail() {
   const [receiptsError, setReceiptsError] = useState<string | null>(null);
   const [receiptsBusy, setReceiptsBusy] = useState(false);
   const [uploadWarnings, setUploadWarnings] = useState<string[]>([]);
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[] | null>(null);
+  const [comments, setComments] = useState<RequestComment[] | null>(null);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [postingComment, setPostingComment] = useState(false);
+
+  const loadAudit = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await getRequestAudit(id);
+      setAuditEntries(res.audit);
+    } catch {
+      setAuditEntries([]);
+    }
+  }, [id]);
+
+  const loadComments = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await getComments(id);
+      setComments(res.comments);
+      setCommentsError(null);
+    } catch (e) {
+      setComments([]);
+      setCommentsError(errorMessage(e));
+    }
+  }, [id]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -262,13 +343,15 @@ export default function RequestDetail() {
       try {
         const res = await getRequest(id);
         setRequest(res.request);
+        void loadAudit();
+        void loadComments();
       } catch (e) {
         setError(errorMessage(e));
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [id]
+    [id, loadAudit, loadComments]
   );
 
   useEffect(() => {
@@ -312,6 +395,23 @@ export default function RequestDetail() {
       }
     } finally {
       setActing(false);
+    }
+  }
+
+  async function submitComment() {
+    if (!id) return;
+    const body = commentDraft.trim();
+    if (!body || postingComment) return;
+    setPostingComment(true);
+    try {
+      await addComment(id, body);
+      setCommentDraft("");
+      await loadComments();
+      toast.success("Comment posted");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setPostingComment(false);
     }
   }
 
@@ -938,6 +1038,103 @@ export default function RequestDetail() {
             ))}
           </ol>
         )}
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">Activity</h2>
+        {auditEntries === null ? (
+          <p className="text-sm text-ink-muted">Loading activity…</p>
+        ) : auditEntries.length === 0 ? (
+          <p className="text-sm text-ink-muted">No activity recorded yet.</p>
+        ) : (
+          <ol className="space-y-4">
+            {[...auditEntries].reverse().map((entry) => {
+              const summary = auditSummary(entry.details);
+              return (
+                <li
+                  key={entry.id}
+                  className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-control border border-border bg-surface-sunken px-3.5 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <span className="font-mono text-sm font-medium text-ink">
+                        {entry.action}
+                      </span>
+                      <Badge value={entry.entityType} />
+                    </div>
+                    <p className="mt-1 text-sm text-ink-muted">
+                      {entry.actorEmail}
+                      {summary ? ` · ${summary}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-ink-faint">
+                    {formatDateTime(entry.createdAt)}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="mb-5 text-[15px] font-semibold text-ink">Discussion</h2>
+        {commentsError && (
+          <div className="mb-4">
+            <ErrorBanner message={commentsError} />
+          </div>
+        )}
+        {comments === null ? (
+          <p className="text-sm text-ink-muted">Loading discussion…</p>
+        ) : comments.length === 0 ? (
+          <p className="text-sm text-ink-muted">No comments yet.</p>
+        ) : (
+          <ul className="space-y-4">
+            {comments.map((entry) => (
+              <li
+                key={entry.id}
+                className="rounded-control border border-border bg-surface-sunken px-3.5 py-3"
+              >
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="text-sm font-medium text-ink">
+                    {entry.author?.name ?? "Unknown"}
+                  </span>
+                  {entry.author?.email && (
+                    <span className="text-xs text-ink-faint">{entry.author.email}</span>
+                  )}
+                  <span className="text-xs text-ink-faint">
+                    {relativeTime(entry.createdAt)} ·{" "}
+                    <time dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)}>
+                      {formatDateTime(entry.createdAt)}
+                    </time>
+                  </span>
+                </div>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-ink-muted">{entry.body}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="mt-5 space-y-4 border-t border-border pt-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitComment();
+          }}
+        >
+          <Field label="Add a comment">
+            <Textarea
+              rows={3}
+              placeholder="Share an update or note for the requester and approvers…"
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+            />
+          </Field>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={postingComment || commentDraft.trim() === ""}>
+              {postingComment ? "Posting…" : "Post comment"}
+            </Button>
+          </div>
+        </form>
       </Card>
 
       {myStep && (

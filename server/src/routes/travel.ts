@@ -33,6 +33,8 @@ const travelSchema = z.object({
       estimatedCost: z.number().positive().optional(),
       passportNumber: z.string().min(2).max(40).optional(),
       visaRequired: z.boolean().optional(),
+      budgetOverride: z.boolean().optional(),
+      overrideReason: z.string().max(1000).optional(),
     })
     .refine((b) => new Date(b.returnDate) > new Date(b.departDate), {
       message: "returnDate must be after departDate",
@@ -68,6 +70,8 @@ router.post("/", validate(travelSchema), async (req, res, next) => {
           passportNumber: body.passportNumber ?? null,
           visaRequired: body.visaRequired ?? false,
         },
+        budgetOverride: body.budgetOverride,
+        overrideReason: body.overrideReason,
       },
       req.user!
     );

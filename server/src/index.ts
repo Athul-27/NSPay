@@ -6,6 +6,7 @@ import { UPLOADS_DIR } from "./lib/paths.js";
 import { notFound, errorHandler } from "./middleware/error.js";
 import authRoutes from "./routes/auth.js";
 import requestRoutes from "./routes/requests.js";
+import commentRoutes from "./routes/comments.js";
 import receiptRoutes from "./routes/receipts.js";
 import approvalRoutes from "./routes/approvals.js";
 import intakeRoutes from "./routes/intake.js";
@@ -16,6 +17,7 @@ import exportRoutes from "./routes/exports.js";
 import adminRoutes from "./routes/admin.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import projectRoutes from "./routes/projects.js";
+import { runSlaReminders, slaRemindersEnabled, SLA_REMINDER_INTERVAL_MS } from "./services/sla.js";
 
 mkdirSync(UPLOADS_DIR, { recursive: true });
 
@@ -29,6 +31,7 @@ app.get("/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/requests", requestRoutes);
+app.use("/api/requests", commentRoutes);
 app.use("/api/receipts", receiptRoutes);
 app.use("/api/approvals", approvalRoutes);
 app.use("/api/intake", intakeRoutes);
@@ -47,3 +50,12 @@ const port = Number(process.env.PORT ?? 4000);
 app.listen(port, () => {
   console.log(`Server listening on http://localhost:${port}`);
 });
+
+if (slaRemindersEnabled()) {
+  const timer = setInterval(() => {
+    void runSlaReminders().catch((err) => {
+      console.error("SLA reminder job failed", err);
+    });
+  }, SLA_REMINDER_INTERVAL_MS);
+  timer.unref();
+}

@@ -35,6 +35,8 @@ export interface ApprovalStep {
   status: StepStatus;
   comment: string | null;
   decidedAt: string | null;
+  dueAt?: string | null;
+  overdue?: boolean;
   approver: ApproverRef;
   template: { id: string; name: string } | null;
 }
@@ -116,6 +118,8 @@ export interface PurchaseRequest {
   travelRequest?: TravelRequest | null;
   receipts?: Receipt[];
   myStepOrder?: number | null;
+  dueAt?: string | null;
+  overdue?: boolean;
 }
 
 export interface Notification {

@@ -316,7 +316,7 @@ function NotificationBell() {
 }
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, logoutAll } = useAuth();
   const navigate = useNavigate();
   const items = NAV_ITEMS.filter((i) => user && i.roles.includes(user.role));
   const { theme, toggle } = useTheme();
@@ -386,16 +386,30 @@ export default function Layout() {
                 {user?.department ? ` · ${user.department}` : ""}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                logout();
-                navigate("/login");
-              }}
-              className="rounded-control px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              Log out
-            </button>
+            {user && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await logoutAll();
+                  navigate("/login");
+                }}
+                className="rounded-control px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Log out everywhere
+              </button>
+            )}
+            {user && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  navigate("/login");
+                }}
+                className="rounded-control px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Log out
+              </button>
+            )}
           </div>
         </div>
         <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2.5 sm:hidden">

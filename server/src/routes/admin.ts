@@ -6,6 +6,7 @@ import { invalidateRateCache } from "../lib/rates.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { templateOverlapWarnings } from "../services/approval.js";
+import { recordAudit } from "../services/audit.js";
 
 const router = Router();
 router.use(requireAuth, requireRole("ADMIN"));
@@ -29,11 +30,22 @@ const roleSchema = z.object({
 router.patch("/users/:id/role", validate(roleSchema), async (req, res, next) => {
   try {
     const { body } = req.validated as { body: { role: "REQUESTER" | "APPROVER" | "ADMIN" } };
+    const existing = await prisma.user.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, role: true },
+    });
     const user = await prisma.user.update({
       where: { id: String(req.params.id) },
       data: { role: body.role },
       select: { id: true, name: true, email: true, role: true },
     });
+    if (existing) {
+      await recordAudit(req.user!, "admin.user.role_changed", "User", user.id, {
+        email: user.email,
+        before: { role: existing.role },
+        after: { role: user.role },
+      });
+    }
     res.json({ user });
   } catch (e) {
     next(e);
@@ -111,6 +123,14 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         isActive: t.isActive,
       }))
     );
+    await recordAudit(req.user!, "admin.template.created", "ApprovalTemplate", template.id, {
+      name: template.name,
+      requestType: template.requestType,
+      isActive: template.isActive,
+      minAmountInr: template.minAmountInr === null ? null : Number(template.minAmountInr),
+      maxAmountInr: template.maxAmountInr === null ? null : Number(template.maxAmountInr),
+      approverIds: body.approverIds,
+    });
     res.status(201).json({ template, warnings });
   } catch (e) {
     next(e);
@@ -121,10 +141,22 @@ router.patch("/templates/:id", async (req, res, next) => {
   try {
     const { isActive } = req.body as { isActive?: boolean };
     if (typeof isActive !== "boolean") throw new AppError(422, "isActive (boolean) required");
+    const existing = await prisma.approvalTemplate.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, name: true, requestType: true, isActive: true },
+    });
     const template = await prisma.approvalTemplate.update({
       where: { id: req.params.id },
       data: { isActive },
     });
+    if (existing) {
+      await recordAudit(req.user!, "admin.template.updated", "ApprovalTemplate", template.id, {
+        name: template.name,
+        requestType: template.requestType,
+        before: { isActive: existing.isActive },
+        after: { isActive: template.isActive },
+      });
+    }
     const siblings = await prisma.approvalTemplate.findMany({
       where: { requestType: template.requestType, isActive: true },
     });
@@ -171,6 +203,12 @@ router.post("/policies", validate(policySchema), async (req, res, next) => {
         monthlyLimitInr: body.monthlyLimitInr,
       },
     });
+    await recordAudit(req.user!, "admin.budget_policy.created", "BudgetPolicy", policy.id, {
+      department: policy.department,
+      category: policy.category,
+      monthlyLimitInr: Number(policy.monthlyLimitInr),
+      isActive: policy.isActive,
+    });
     res.status(201).json({ policy: { ...policy, monthlyLimitInr: Number(policy.monthlyLimitInr) } });
   } catch (e) {
     next(e);
@@ -179,7 +217,16 @@ router.post("/policies", validate(policySchema), async (req, res, next) => {
 
 router.delete("/policies/:id", async (req, res, next) => {
   try {
+    const existing = await prisma.budgetPolicy.findUnique({ where: { id: req.params.id } });
     await prisma.budgetPolicy.delete({ where: { id: req.params.id } });
+    if (existing) {
+      await recordAudit(req.user!, "admin.budget_policy.deleted", "BudgetPolicy", existing.id, {
+        department: existing.department,
+        category: existing.category,
+        monthlyLimitInr: Number(existing.monthlyLimitInr),
+        isActive: existing.isActive,
+      });
+    }
     res.json({ ok: true });
   } catch (e) {
     next(e);

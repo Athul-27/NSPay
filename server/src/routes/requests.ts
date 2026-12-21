@@ -46,6 +46,8 @@ const createSchema = z.object({
     projectId: z.string().max(60).nullish(),
     department: z.string().min(2).max(80),
     status: z.literal("DRAFT").nullish(),
+    budgetOverride: z.boolean().optional(),
+    overrideReason: z.string().max(1000).optional(),
   }),
 });
 
@@ -148,6 +150,46 @@ router.post("/", validate(createSchema), async (req, res, next) => {
       request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))),
       duplicateWarnings,
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/:id/audit", async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const request = await prisma.purchaseRequest.findUnique({
+      where: { id },
+      include: {
+        approvalSteps: { select: { approverId: true } },
+        travelRequest: { select: { id: true, reimbursements: { select: { id: true } } } },
+      },
+    });
+    if (!request) throw new AppError(404, "Request not found");
+    const isOwner = request.createdById === req.user!.id;
+    const isStepApprover = request.approvalSteps.some((s) => s.approverId === req.user!.id);
+    if (!isOwner && !isStepApprover && req.user!.role !== "ADMIN") {
+      throw new AppError(403, "Access denied");
+    }
+    const linked: Array<{ entityType: string; entityId: string }> = [
+      { entityType: "PurchaseRequest", entityId: id },
+    ];
+    if (request.travelRequest) {
+      linked.push({ entityType: "TravelRequest", entityId: request.travelRequest.id });
+      for (const reimbursement of request.travelRequest.reimbursements) {
+        linked.push({ entityType: "Reimbursement", entityId: reimbursement.id });
+      }
+    }
+    const audit = await prisma.auditLog.findMany({
+      where: {
+        OR: linked.map((entry) => ({
+          entityType: entry.entityType,
+          entityId: entry.entityId,
+        })),
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ audit: normalize(audit) });
   } catch (e) {
     next(e);
   }

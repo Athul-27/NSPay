@@ -5,6 +5,8 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { signToken, requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
+import { recordAudit } from "../services/audit.js";
+import { issueRefreshToken, rotateRefreshToken, revokeRefreshToken, revokeAllForUser } from "../lib/refreshTokens.js";
 
 const router = Router();
 
@@ -47,6 +49,12 @@ const loginSchema = z.object({
   }),
 });
 
+const refreshSchema = z.object({
+  body: z.object({
+    refreshToken: z.string().min(1),
+  }),
+});
+
 router.post("/register", rateLimit, validate(registerSchema), async (req, res, next) => {
   try {
     const { name, email, password, department } = (req.validated as { body: z.infer<typeof registerSchema>["body"] }).body;
@@ -56,8 +64,14 @@ router.post("/register", rateLimit, validate(registerSchema), async (req, res, n
     const user = await prisma.user.create({
       data: { name, email: email.toLowerCase(), passwordHash, department: department ?? null },
     });
+    await recordAudit({ id: user.id, email: user.email }, "auth.registered", "Auth", user.id, {
+      email: user.email,
+      department: user.department,
+      role: user.role,
+    });
     const authUser = { id: user.id, role: user.role as "REQUESTER", name: user.name, email: user.email };
-    res.status(201).json({ token: signToken(authUser), user: publicUser(user) });
+    const refreshToken = await issueRefreshToken(user.id);
+    res.status(201).json({ token: signToken(authUser), refreshToken, user: publicUser(user) });
   } catch (e) {
     next(e);
   }
@@ -67,11 +81,59 @@ router.post("/login", rateLimit, validate(loginSchema), async (req, res, next) =
   try {
     const { email, password } = (req.validated as { body: z.infer<typeof loginSchema>["body"] }).body;
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
-    if (!user) throw new AppError(401, "Invalid email or password");
+    if (!user) {
+      await recordAudit(null, "auth.login.failed", "Auth", email.toLowerCase(), {
+        email: email.toLowerCase(),
+        reason: "user_not_found",
+      });
+      throw new AppError(401, "Invalid email or password");
+    }
     const ok = await bcrypt.compare(password, user.passwordHash);
-    if (!ok) throw new AppError(401, "Invalid email or password");
+    if (!ok) {
+      await recordAudit(null, "auth.login.failed", "Auth", email.toLowerCase(), {
+        email: email.toLowerCase(),
+        reason: "invalid_password",
+      });
+      throw new AppError(401, "Invalid email or password");
+    }
+    await recordAudit({ id: user.id, email: user.email }, "auth.login.succeeded", "Auth", user.id, {
+      email: user.email,
+    });
     const authUser = { id: user.id, role: user.role as "REQUESTER" | "APPROVER" | "ADMIN", name: user.name, email: user.email };
-    res.json({ token: signToken(authUser), user: publicUser(user) });
+    const refreshToken = await issueRefreshToken(user.id);
+    res.json({ token: signToken(authUser), refreshToken, user: publicUser(user) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/refresh", validate(refreshSchema), async (req, res, next) => {
+  try {
+    const { refreshToken } = (req.validated as { body: z.infer<typeof refreshSchema>["body"] }).body;
+    const rotated = await rotateRefreshToken(refreshToken);
+    const user = await prisma.user.findUnique({ where: { id: rotated.userId } });
+    if (!user) throw new AppError(404, "User not found");
+    const authUser = { id: user.id, role: user.role as "REQUESTER" | "APPROVER" | "ADMIN", name: user.name, email: user.email };
+    res.json({ token: signToken(authUser), refreshToken: rotated.refreshToken });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/logout", requireAuth, validate(refreshSchema), async (req, res, next) => {
+  try {
+    const { refreshToken } = (req.validated as { body: z.infer<typeof refreshSchema>["body"] }).body;
+    await revokeRefreshToken(refreshToken);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/logout-all", requireAuth, async (req, res, next) => {
+  try {
+    await revokeAllForUser(req.user!.id);
+    res.json({ ok: true });
   } catch (e) {
     next(e);
   }

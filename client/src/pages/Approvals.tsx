@@ -3,11 +3,14 @@ import { Link } from "react-router-dom";
 import {
   ApiError,
   approveRequest,
+  bulkDecide,
   errorMessage,
   formatMoney,
   formatDate,
+  formatDateTime,
   pendingApprovals,
   rejectRequest,
+  type BulkDecideResult,
 } from "../lib/api";
 import type { PurchaseRequest } from "../lib/types";
 import {
@@ -90,6 +93,19 @@ function inrValue(r: PurchaseRequest): number | null {
   return r.currency === "INR" ? r.amount : null;
 }
 
+function slaInfo(req: PurchaseRequest): { dueAt: string | null; overdue: boolean } {
+  const step =
+    req.myStepOrder != null
+      ? req.approvalSteps.find((s) => s.stepOrder === req.myStepOrder)
+      : req.approvalSteps.find((s) => s.status === "PENDING");
+  const dueAt = req.dueAt ?? step?.dueAt ?? null;
+  const overdue =
+    req.overdue === true ||
+    step?.overdue === true ||
+    (dueAt != null && new Date(dueAt).getTime() < Date.now());
+  return { dueAt, overdue };
+}
+
 function isAwaitingMe(req: PurchaseRequest): boolean {
   if (req.myStepOrder == null) return false;
   const pendingOrders = req.approvalSteps
@@ -111,6 +127,16 @@ export default function Approvals() {
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDecision, setBulkDecision] = useState<"APPROVE" | "REJECT" | null>(null);
+  const [bulkComment, setBulkComment] = useState("");
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<{
+    succeeded: number;
+    failures: BulkDecideResult[];
+    decision: "APPROVE" | "REJECT";
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -118,6 +144,11 @@ export default function Approvals() {
     try {
       const res = await pendingApprovals();
       setRequests(res.requests);
+      setSelectedIds((prev) => {
+        if (prev.size === 0) return prev;
+        const next = new Set([...prev].filter((id) => res.requests.some((r) => r.id === id)));
+        return next.size === prev.size ? prev : next;
+      });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -202,6 +233,58 @@ export default function Approvals() {
     }
   }
 
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAllVisible() {
+    setSelectedIds(new Set(visibleRequests.map((req) => req.id)));
+  }
+
+  function openBulk(decision: "APPROVE" | "REJECT") {
+    setBulkDecision(decision);
+    setBulkComment("");
+    setBulkError(null);
+  }
+
+  async function confirmBulk() {
+    if (!bulkDecision || selectedIds.size === 0) return;
+    const ids = [...selectedIds];
+    const decision = bulkDecision;
+    setBulkSubmitting(true);
+    setBulkError(null);
+    try {
+      const res = await bulkDecide(ids, decision, bulkComment.trim() || undefined);
+      const failures = res.results.filter((result) => !result.ok);
+      const succeeded = res.results.length - failures.length;
+      setBulkSummary({ succeeded, failures, decision });
+      setBulkDecision(null);
+      setSelectedIds(new Set());
+      if (succeeded > 0) {
+        toast.success(
+          `${succeeded} request${succeeded === 1 ? "" : "s"} ${decision === "APPROVE" ? "approved" : "rejected"}`
+        );
+      }
+      if (failures.length > 0) {
+        toast.error(
+          `${failures.length} failed: ${failures
+            .map((failure) => `${failure.requestId}: ${failure.error ?? "Failed"}`)
+            .join("; ")}`
+        );
+      }
+      await load();
+    } catch (e) {
+      setBulkError(errorMessage(e));
+    } finally {
+      setBulkSubmitting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="mb-8 flex items-center gap-3">
@@ -231,6 +314,35 @@ export default function Approvals() {
       )}
 
       {error && <ErrorBanner message={error} />}
+
+      {bulkSummary && (
+        <div className="flex items-start justify-between gap-4 rounded-control border border-border bg-surface px-4 py-3 shadow-card">
+          <p className="text-sm text-ink">
+            Bulk {bulkSummary.decision === "APPROVE" ? "approval" : "rejection"}:{" "}
+            {bulkSummary.succeeded} succeeded
+            {bulkSummary.failures.length > 0 &&
+              `, ${bulkSummary.failures.length} failed — ${bulkSummary.failures
+                .map((failure) => `${failure.requestId}: ${failure.error ?? "Failed"}`)
+                .join("; ")}`}
+          </p>
+          <button
+            type="button"
+            aria-label="Dismiss bulk result"
+            onClick={() => setBulkSummary(null)}
+            className="shrink-0 rounded-sm p-1 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+            >
+              <path strokeLinecap="round" d="m5 5 10 10M15 5l-10 10" />
+            </svg>
+          </button>
+        </div>
+      )}
 
       <Card className="p-5">
         <div className="flex flex-wrap items-end gap-3">
@@ -271,6 +383,34 @@ export default function Approvals() {
         </div>
       </Card>
 
+      {selectedIds.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk actions"
+          className="flex flex-wrap items-center gap-3 rounded-control border border-accent/20 bg-accent-soft px-4 py-3 shadow-card"
+        >
+          <span className="text-sm font-medium text-accent-strong">
+            {selectedIds.size} selected
+          </span>
+          {visibleRequests.length > 0 && selectedIds.size < visibleRequests.length && (
+            <Button type="button" variant="ghost" onClick={selectAllVisible}>
+              Select all visible
+            </Button>
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" onClick={() => setSelectedIds(new Set())}>
+              Clear selection
+            </Button>
+            <Button type="button" onClick={() => openBulk("APPROVE")}>
+              Approve selected
+            </Button>
+            <Button type="button" variant="danger" onClick={() => openBulk("REJECT")}>
+              Reject selected
+            </Button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <PageSpinner />
       ) : visibleRequests.length === 0 ? (
@@ -294,10 +434,22 @@ export default function Approvals() {
         <div className="space-y-6">
           {visibleRequests.map((req) => {
             const myStep = currentStepOrder(req);
+            const sla = slaInfo(req);
+            const selected = selectedIds.has(req.id);
             return (
-              <Card key={req.id} className="p-4 sm:p-6">
+              <Card
+                key={req.id}
+                className={`p-4 sm:p-6${selected ? " border-accent/40 ring-1 ring-accent/30" : ""}`}
+              >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex min-w-0 gap-3.5">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${req.title} for bulk decision`}
+                      checked={selected}
+                      onChange={() => toggleSelected(req.id)}
+                      className="mt-2.5 h-4 w-4 shrink-0 cursor-pointer accent-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    />
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
                       <RequestIcon />
                     </span>
@@ -311,6 +463,17 @@ export default function Approvals() {
                         </Link>
                         <TypeBadge type={req.type} />
                         <StatusBadge status={req.status} />
+                        {sla.overdue ? (
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger-strong">
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
+                            Overdue
+                            {sla.dueAt && ` · Due ${formatDateTime(sla.dueAt)}`}
+                          </span>
+                        ) : sla.dueAt ? (
+                          <span className="text-xs text-ink-muted">
+                            Due {formatDateTime(sla.dueAt)}
+                          </span>
+                        ) : null}
                       </div>
                       <p className="mt-1 text-sm tabular-nums text-ink-muted">
                         {req.createdBy.name} · {req.department} ·{" "}
@@ -401,6 +564,58 @@ export default function Approvals() {
                 : decision?.action === "approve"
                   ? "Confirm approval"
                   : "Confirm rejection"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={bulkDecision !== null}
+        onClose={() => {
+          if (!bulkSubmitting) setBulkDecision(null);
+        }}
+        title={
+          bulkDecision === "APPROVE"
+            ? `Approve ${selectedIds.size} request${selectedIds.size === 1 ? "" : "s"}`
+            : `Reject ${selectedIds.size} request${selectedIds.size === 1 ? "" : "s"}`
+        }
+      >
+        <div className="space-y-5">
+          <p className="text-sm leading-relaxed text-ink-muted">
+            {bulkDecision === "APPROVE"
+              ? `Approve ${selectedIds.size} selected request${selectedIds.size === 1 ? "" : "s"}?`
+              : `Reject ${selectedIds.size} selected request${selectedIds.size === 1 ? "" : "s"}?`}{" "}
+            Requests that are no longer awaiting your decision will be reported as failures.
+          </p>
+          <Field label="Comment (optional)">
+            <Textarea
+              rows={3}
+              value={bulkComment}
+              onChange={(e) => setBulkComment(e.target.value)}
+              placeholder="Add a note for the requester…"
+            />
+          </Field>
+          {bulkError && <ErrorBanner message={bulkError} />}
+          <div className="flex flex-wrap justify-end gap-3 border-t border-border pt-5">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={bulkSubmitting}
+              onClick={() => setBulkDecision(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={bulkDecision === "APPROVE" ? "primary" : "danger"}
+              disabled={bulkSubmitting || selectedIds.size === 0}
+              onClick={() => void confirmBulk()}
+            >
+              {bulkSubmitting
+                ? "Working…"
+                : bulkDecision === "APPROVE"
+                  ? `Confirm approval (${selectedIds.size})`
+                  : `Confirm rejection (${selectedIds.size})`}
             </Button>
           </div>
         </div>

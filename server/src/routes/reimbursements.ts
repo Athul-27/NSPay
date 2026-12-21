@@ -10,6 +10,7 @@ import { requireAuth, requireRole, type AuthUser } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
 import { notify } from "../services/notifications.js";
+import { recordAudit } from "../services/audit.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -105,6 +106,14 @@ router.post("/", receiptUpload.array("files", 5), validate(createSchema), async 
           },
       },
       include: { receipts: true },
+    });
+
+    await recordAudit(req.user!, "reimbursement.submitted", "Reimbursement", reimbursement.id, {
+      travelRequestId: reimbursement.travelRequestId,
+      requestId: travel.request.id,
+      amount: Number(reimbursement.amount),
+      currency: reimbursement.currency,
+      status: reimbursement.status,
     });
 
     const approvers = await prisma.user.findMany({ where: { role: { in: ["APPROVER", "ADMIN"] } }, select: { id: true } });
@@ -243,6 +252,21 @@ async function decideReimbursement(
   });
 
   const approved = decision === "APPROVED";
+  await recordAudit(
+    decider,
+    approved ? "reimbursement.approved" : "reimbursement.rejected",
+    "Reimbursement",
+    id,
+    {
+      travelRequestId: reimbursement.travelRequestId,
+      requestId: reimbursement.travelRequest.request.id,
+      amount: Number(reimbursement.amount),
+      currency: reimbursement.currency,
+      before: { status: "SUBMITTED" },
+      after: { status: decision },
+      comment: comment ?? null,
+    }
+  );
   await notify(
     reimbursement.requesterId,
     approved ? "REIMBURSEMENT_APPROVED" : "REIMBURSEMENT_REJECTED",
@@ -342,6 +366,15 @@ router.post("/:id/pay", requireRole("ADMIN"), async (req, res, next) => {
           },
         },
       });
+    });
+
+    await recordAudit(req.user!, "reimbursement.paid", "Reimbursement", id, {
+      travelRequestId: reimbursement.travelRequestId,
+      requestId: reimbursement.travelRequest.request.id,
+      amount: Number(reimbursement.amount),
+      currency: reimbursement.currency,
+      before: { status: "APPROVED" },
+      after: { status: "PAID" },
     });
 
     await notify(

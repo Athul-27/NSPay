@@ -1,3 +1,28 @@
+export const SLA_HOURS = 48;
+
+export function slaDueAt(from: Date = new Date()): Date {
+  return new Date(from.getTime() + SLA_HOURS * 60 * 60 * 1000);
+}
+
+export function isOverdue(
+  dueAt: Date | null | undefined,
+  status: string,
+  now: Date = new Date()
+): boolean {
+  return status === "PENDING" && dueAt !== null && dueAt !== undefined && dueAt.getTime() < now.getTime();
+}
+
+export function activateFirstStep(
+  rows: Array<{ approverId: string; stepOrder: number; templateId: string | null }>,
+  now: Date = new Date()
+): Array<{ approverId: string; stepOrder: number; templateId: string | null; dueAt: Date | null }> {
+  if (rows.length === 0) return [];
+  const firstOrder = Math.min(...rows.map((r) => r.stepOrder));
+  return rows.map((row) =>
+    row.stepOrder === firstOrder ? { ...row, dueAt: slaDueAt(now) } : { ...row, dueAt: null }
+  );
+}
+
 export interface StepLike {
   stepOrder: number;
   status: string;

@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { fetchRates, toInrWithRates } from "../lib/rates.js";
 import { combineWarnings, evaluateBudget, type BudgetVerdict } from "./policy.js";
-import { currentStep, needsAdminRouting, pickTemplate } from "./approval.js";
+import { activateFirstStep, currentStep, needsAdminRouting, pickTemplate, slaDueAt } from "./approval.js";
 import { findDuplicateRequests } from "./duplicate.js";
 import {
   canCancelRequest,
@@ -12,6 +12,7 @@ import {
   type StatusTransition,
 } from "./status.js";
 import { notify } from "./notifications.js";
+import { recordAudit } from "./audit.js";
 import type { AuthUser } from "../middleware/auth.js";
 
 export interface TravelInput {
@@ -38,6 +39,22 @@ export interface CreateRequestInput {
   projectId?: string | null;
   department: string;
   travel?: TravelInput | null;
+  budgetOverride?: boolean;
+  overrideReason?: string;
+}
+
+export function validateBudgetOverride(
+  input: Pick<CreateRequestInput, "budgetOverride" | "overrideReason">,
+  user: AuthUser
+): void {
+  if (!input.budgetOverride) return;
+  if (user.role !== "ADMIN") {
+    throw new AppError(403, "Only admins can override budget limits");
+  }
+  const reason = input.overrideReason?.trim() ?? "";
+  if (reason.length < 10) {
+    throw new AppError(400, "overrideReason is required and must be at least 10 characters");
+  }
 }
 
 export interface UpdateRequestInput {
@@ -133,7 +150,8 @@ async function checkBudget(
   type: RequestType,
   amount: number,
   currency: string,
-  projectId: string | null = null
+  projectId: string | null = null,
+  budgetOverride = false
 ): Promise<BudgetVerdict> {
   const start = monthStart();
   const rates = await fetchRates();
@@ -156,7 +174,7 @@ async function checkBudget(
     0
   );
   const deptVerdict = evaluateBudget(spendInr, additionInr, limitInr);
-  if (!deptVerdict.allowed) {
+  if (!deptVerdict.allowed && !budgetOverride) {
     throw new AppError(422, "Budget limit exceeded for this department this month", {
       monthlySpendInr: deptVerdict.monthlySpendInr,
       additionInr: deptVerdict.additionInr,
@@ -183,7 +201,7 @@ async function checkBudget(
         0
       );
       const projected = projectSpendInr + additionInr;
-      if (projected > projectLimitInr) {
+      if (projected > projectLimitInr && !budgetOverride) {
         throw new AppError(422, `Project budget exceeded for ${projectId} this month`, {
           monthlySpendInr: projectSpendInr,
           additionInr,
@@ -207,12 +225,14 @@ export async function createAndSubmitRequest(
   input: CreateRequestInput,
   user: AuthUser
 ): Promise<{ request: Prisma.PurchaseRequestGetPayload<{ include: typeof REQUEST_INCLUDE }>; duplicateWarnings: Array<{ id: string; title: string; amount: number; currency: string; createdAt: Date; createdByName: string }> }> {
+  validateBudgetOverride(input, user);
   const verdict = await checkBudget(
     input.department,
     input.type,
     input.amount,
     input.currency,
-    input.projectId ?? null
+    input.projectId ?? null,
+    input.budgetOverride ?? false
   );
 
   const rates = await fetchRates();
@@ -270,14 +290,15 @@ export async function createAndSubmitRequest(
     }
   }
 
-  const stepRows: Array<{ approverId: string; stepOrder: number; templateId: string | null }> =
+  const stepRows = activateFirstStep(
     needsRouting
       ? [{ approverId: admin!.id, stepOrder: 1, templateId: null }]
       : template!.steps.map((s) => ({
           approverId: s.approverId,
           stepOrder: s.stepOrder,
           templateId: template!.id,
-        }));
+        }))
+  );
 
   const request = await prisma.purchaseRequest.create({
     data: {
@@ -293,6 +314,8 @@ export async function createAndSubmitRequest(
       projectId: input.projectId ?? null,
       department: input.department,
       budgetWarning: verdict.warning,
+      budgetOverride: input.budgetOverride ?? false,
+      overrideReason: input.budgetOverride ? (input.overrideReason ?? null) : null,
       status: "PENDING",
       createdById: user.id,
       ...(input.travel
@@ -320,6 +343,23 @@ export async function createAndSubmitRequest(
     include: REQUEST_INCLUDE,
   });
 
+  await recordAudit(user, "request.created", "PurchaseRequest", request.id, {
+    title: request.title,
+    type: request.type,
+    amount: Number(request.amount),
+    currency: request.currency,
+    department: request.department,
+    status: request.status,
+    templateId: needsRouting ? null : template!.id,
+    adminRouted: needsRouting,
+    travelRequestId: request.travelRequest?.id ?? null,
+  });
+  if (input.budgetOverride) {
+    await recordAudit(user, "request.budget_overridden", "PurchaseRequest", request.id, {
+      reason: input.overrideReason ?? null,
+    });
+  }
+
   if (needsRouting) {
     await notify(
       admin!.id,
@@ -341,7 +381,7 @@ export async function createAndSubmitRequest(
 }
 
 export async function createDraftRequest(input: CreateRequestInput, user: AuthUser) {
-  return prisma.purchaseRequest.create({
+  const request = await prisma.purchaseRequest.create({
     data: {
       type: input.type,
       title: input.title,
@@ -357,6 +397,15 @@ export async function createDraftRequest(input: CreateRequestInput, user: AuthUs
     },
     include: REQUEST_INCLUDE,
   });
+  await recordAudit(user, "request.created", "PurchaseRequest", request.id, {
+    title: request.title,
+    type: request.type,
+    amount: Number(request.amount),
+    currency: request.currency,
+    department: request.department,
+    status: request.status,
+  });
+  return request;
 }
 
 export async function updateRequest(
@@ -398,8 +447,10 @@ export async function updateRequest(
     data.budgetWarning = verdict.warning;
   }
 
-  let rerouteRows: Array<{ approverId: string; stepOrder: number; templateId: string | null }> | null =
+  let rerouteRows: Array<{ approverId: string; stepOrder: number; templateId: string | null; dueAt?: Date | null }> | null =
     null;
+  let previousTemplateId: string | null = request.approvalSteps[0]?.templateId ?? null;
+  let reroutedNeedsAdmin = false;
   if (amountOrCurrencyChanged) {
     const rates = await fetchRates();
     const newAmount = patch.amount !== undefined ? patch.amount : Number(request.amount);
@@ -434,17 +485,20 @@ export async function updateRequest(
           );
         }
       }
-      rerouteRows = plan.needsAdmin
-        ? [{ approverId: admin!.id, stepOrder: 1, templateId: null }]
-        : template!.steps.map((s) => ({
-            approverId: s.approverId,
-            stepOrder: s.stepOrder,
-            templateId: template!.id,
-          }));
+      rerouteRows = activateFirstStep(
+        plan.needsAdmin
+          ? [{ approverId: admin!.id, stepOrder: 1, templateId: null }]
+          : template!.steps.map((s) => ({
+              approverId: s.approverId,
+              stepOrder: s.stepOrder,
+              templateId: template!.id,
+            }))
+      );
+      reroutedNeedsAdmin = plan.needsAdmin;
     }
   }
 
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const guarded = await tx.purchaseRequest.updateMany({
       where: {
         id: requestId,
@@ -467,6 +521,42 @@ export async function updateRequest(
       include: REQUEST_INCLUDE,
     });
   });
+
+  await recordAudit(user, "request.updated", "PurchaseRequest", requestId, {
+    before: {
+      title: request.title,
+      description: request.description,
+      amount: Number(request.amount),
+      currency: request.currency,
+      quantity: request.quantity,
+      deadline: request.deadline?.toISOString() ?? null,
+      projectId: request.projectId,
+      status: request.status,
+    },
+    after: {
+      title: updated.title,
+      description: updated.description,
+      amount: Number(updated.amount),
+      currency: updated.currency,
+      quantity: updated.quantity,
+      deadline: updated.deadline?.toISOString() ?? null,
+      projectId: updated.projectId,
+      status: updated.status,
+    },
+  });
+  if (rerouteRows !== null) {
+    await recordAudit(user, "request.rerouted", "PurchaseRequest", requestId, {
+      beforeTemplateId: previousTemplateId,
+      afterTemplateId: rerouteRows[0]?.templateId ?? null,
+      needsAdmin: reroutedNeedsAdmin,
+      steps: rerouteRows.map((row) => ({
+        approverId: row.approverId,
+        stepOrder: row.stepOrder,
+        templateId: row.templateId,
+      })),
+    });
+  }
+  return updated;
 }
 
 export async function cancelRequest(requestId: string, user: AuthUser) {
@@ -499,6 +589,11 @@ export async function cancelRequest(requestId: string, user: AuthUser) {
     });
   });
 
+  await recordAudit(user, "request.cancelled", "PurchaseRequest", requestId, {
+    before: { status: request.status },
+    after: { status: "CANCELLED" },
+  });
+
   await notify(
     request.createdById,
     "CANCELLED",
@@ -529,6 +624,12 @@ export async function transitionRequestStatus(
       where: { id: requestId },
       data: { status: "PAID" },
       include: REQUEST_INCLUDE,
+    });
+    await recordAudit(user, "request.paid", "PurchaseRequest", requestId, {
+      before: { status: request.status },
+      after: { status: "PAID" },
+      amount: Number(updated.amount),
+      currency: updated.currency,
     });
     await notify(
       request.createdById,
@@ -573,7 +674,7 @@ export async function transitionRequestStatus(
     }
   }
 
-  const stepRows: Array<{ approverId: string; stepOrder: number; templateId: string | null }> =
+  const stepRows = activateFirstStep(
     needsRouting
       ? [{ approverId: admin!.id, stepOrder: 1, templateId: null }]
       : stepsTemplate
@@ -582,7 +683,8 @@ export async function transitionRequestStatus(
             stepOrder: s.stepOrder,
             templateId: stepsTemplate.id,
           }))
-        : [];
+        : []
+  );
 
   const updated = await prisma.purchaseRequest.update({
     where: { id: requestId },
@@ -612,6 +714,14 @@ export async function transitionRequestStatus(
       ...(stepRows.length > 0 ? { approvalSteps: { create: stepRows } } : {}),
     },
     include: REQUEST_INCLUDE,
+  });
+
+  await recordAudit(user, "request.submitted", "PurchaseRequest", requestId, {
+    before: { status: request.status },
+    after: { status: "PENDING" },
+    templateId: needsRouting ? null : (stepsTemplate?.id ?? request.approvalSteps[0]?.templateId ?? null),
+    adminRouted: needsRouting,
+    nextStepOrder: stepRows[0]?.stepOrder ?? null,
   });
 
   if (needsRouting) {
@@ -692,10 +802,33 @@ export async function decideRequest(
       });
       return { outcome: "APPROVED" as const };
     }
-    return { outcome: "PENDING" as const, nextStep: currentStep(remaining) };
+    const nextStep = currentStep(remaining);
+    if (nextStep) {
+      const dueAt = slaDueAt();
+      await tx.approvalStep.update({ where: { id: nextStep.id }, data: { dueAt } });
+      return { outcome: "PENDING" as const, nextStep: { ...nextStep, dueAt } };
+    }
+    return { outcome: "PENDING" as const, nextStep: null };
   });
 
   if (outcome.outcome === "REJECTED") {
+    const skippedSteps = request.approvalSteps.filter(
+      (s) => s.status === "PENDING" && s.id !== step.id
+    );
+    await recordAudit(user, "approval.rejected", "PurchaseRequest", requestId, {
+      stepId: step.id,
+      stepOrder: step.stepOrder,
+      before: { status: request.status },
+      after: { status: "REJECTED" },
+      comment: comment ?? null,
+    });
+    if (skippedSteps.length > 0) {
+      await recordAudit(user, "approval.skipped", "PurchaseRequest", requestId, {
+        stepIds: skippedSteps.map((s) => s.id),
+        stepOrders: skippedSteps.map((s) => s.stepOrder),
+        reason: "REJECTED",
+      });
+    }
     await notify(
       request.createdById,
       "REJECTED",
@@ -706,6 +839,13 @@ export async function decideRequest(
   }
 
   if (outcome.outcome === "APPROVED") {
+    await recordAudit(user, "approval.approved", "PurchaseRequest", requestId, {
+      stepId: step.id,
+      stepOrder: step.stepOrder,
+      before: { status: request.status },
+      after: { status: "APPROVED" },
+      comment: comment ?? null,
+    });
     await notify(
       request.createdById,
       "APPROVED",
@@ -716,7 +856,21 @@ export async function decideRequest(
   }
 
   const nextStep = outcome.nextStep;
+  await recordAudit(user, "approval.approved", "PurchaseRequest", requestId, {
+    stepId: step.id,
+    stepOrder: step.stepOrder,
+    before: { status: request.status },
+    after: { status: "PENDING" },
+    comment: comment ?? null,
+    nextStepOrder: nextStep?.stepOrder ?? null,
+  });
   if (nextStep) {
+    await recordAudit(user, "approval.advanced", "PurchaseRequest", requestId, {
+      fromStepOrder: step.stepOrder,
+      nextStepId: nextStep.id,
+      nextStepOrder: nextStep.stepOrder,
+      nextApproverId: nextStep.approverId,
+    });
     await notify(
       nextStep.approverId,
       "APPROVAL_REQUIRED",
