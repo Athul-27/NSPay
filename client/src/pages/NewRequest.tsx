@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createRequest, errorMessage, intake } from "../lib/api";
 import type { IntakeResult, RequestType } from "../lib/types";
 import { useAuth } from "../context/AuthContext";
@@ -62,6 +62,7 @@ function InfoIcon() {
 export default function NewRequest() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const [prompt, setPrompt] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
@@ -85,6 +86,31 @@ export default function NewRequest() {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  function applyResult(r: IntakeResult) {
+    setResult(r);
+    setForm((f) => ({
+      ...f,
+      type: r.type,
+      title: r.title || f.title,
+      description: r.description || f.description,
+      department: r.department && r.department !== "General" ? r.department : f.department,
+      amount: r.amount !== null ? String(r.amount) : f.amount,
+      currency: r.currency ?? f.currency,
+      quantity: r.quantity !== null ? String(r.quantity) : f.quantity,
+      deadline:
+        r.deadline !== null && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? r.deadline : f.deadline,
+    }));
+  }
+
+  useEffect(() => {
+    const prefill = (location.state as { prefill?: IntakeResult } | null)?.prefill;
+    if (prefill) {
+      setPrompt(prefill.description);
+      applyResult(prefill);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
+
   async function runIntake() {
     if (prompt.trim().length === 0) {
       setIntakeError("Describe what you need before running the analysis.");
@@ -95,19 +121,7 @@ export default function NewRequest() {
     try {
       const res = await intake(prompt.trim());
       const r = res.result;
-      setResult(r);
-      setForm((f) => ({
-        ...f,
-        type: r.type,
-        title: r.title || f.title,
-        description: r.description || f.description,
-        department: r.department && r.department !== "General" ? r.department : f.department,
-        amount: r.amount !== null ? String(r.amount) : f.amount,
-        currency: r.currency ?? f.currency,
-        quantity: r.quantity !== null ? String(r.quantity) : f.quantity,
-        deadline:
-          r.deadline !== null && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? r.deadline : f.deadline,
-      }));
+      applyResult(r);
     } catch (e) {
       setIntakeError(errorMessage(e));
     } finally {

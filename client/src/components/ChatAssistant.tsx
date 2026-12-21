@@ -1,0 +1,507 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { createRequest, errorMessage, formatMoney, intake } from "../lib/api";
+import type { IntakeResult } from "../lib/types";
+import { Badge, Button, ErrorBanner, Input, Spinner } from "./ui";
+import { useToast } from "./Toast";
+import { useAuth } from "../context/AuthContext";
+
+type Phase = "idle" | "parsing" | "confirming" | "submitting";
+
+interface ChatMessage {
+  id: string;
+  role: "user" | "bot";
+  text?: string;
+  card?: IntakeResult;
+  stale?: boolean;
+  tone?: "error" | "success";
+  requestId?: string;
+  requestTitle?: string;
+  awaitingConfirm?: boolean;
+}
+
+const SUGGESTIONS = [
+  "5 laptops for Engineering around 6000 USD by Feb 20",
+  "12 seats of design software subscription for 240 EUR",
+  "Consulting retainer for Marketing, 5k USD",
+];
+
+function greetingMessage(firstName: string): ChatMessage {
+  return {
+    id: crypto.randomUUID(),
+    role: "bot",
+    text: `Hi ${firstName}! Tell me what you need in plain language and I'll fill in the request.`,
+  };
+}
+
+export function ChatAssistant() {
+  const { user } = useAuth();
+  const { success: toastSuccess } = useToast();
+  const navigate = useNavigate();
+
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [draftText, setDraftText] = useState("");
+  const [pending, setPending] = useState<IntakeResult | null>(null);
+  const [phase, setPhase] = useState<Phase>("idle");
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const firstName = user?.name.trim().split(/\s+/)[0] || "there";
+  const inputDisabled = phase === "parsing" || phase === "submitting";
+
+  useEffect(() => {
+    if (!open) return;
+    setMessages((prev) => (prev.length === 0 ? [greetingMessage(firstName)] : prev));
+  }, [open, firstName]);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [open]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, phase, open]);
+
+  async function handleSend(raw?: string) {
+    const text = (raw ?? input).trim();
+    if (!text || phase === "parsing" || phase === "submitting") return;
+    const combined = pending ? `${draftText} ${text}`.trim() : text;
+    if (raw === undefined) setInput("");
+    setPhase("parsing");
+    setMessages((prev) => [
+      ...prev.map((m) => (m.awaitingConfirm ? { ...m, stale: true } : m)),
+      { id: crypto.randomUUID(), role: "user", text },
+    ]);
+    try {
+      const { result } = await intake(combined);
+      setDraftText(combined);
+      setPending(result);
+      setPhase("idle");
+      setMessages((prev) => [
+        ...prev.map((m) => (m.card ? { ...m, stale: true } : m)),
+        { id: crypto.randomUUID(), role: "bot", card: result },
+      ]);
+    } catch (e) {
+      setPhase("idle");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: "bot",
+          tone: "error",
+          text: `${errorMessage(e)} Try rephrasing.`,
+        },
+      ]);
+    }
+  }
+
+  function handleCardSubmit(m: ChatMessage) {
+    const r = m.card;
+    if (!r || m.stale || phase !== "idle") return;
+    if (r.amount === null || r.type === "TRAVEL") return;
+    const amount = r.amount;
+    setPhase("confirming");
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        role: "bot",
+        text: `Submit "${r.title}" — ${formatMoney(amount, r.currency ?? "USD")} for ${r.department}? Approval routing starts right away.`,
+        card: r,
+        awaitingConfirm: true,
+      },
+    ]);
+  }
+
+  function handleKeepEditing(m: ChatMessage) {
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, stale: true } : x)));
+    setPhase("idle");
+  }
+
+  async function handleSubmitConfirm(m: ChatMessage) {
+    const r = m.card;
+    if (!r || phase !== "confirming" || r.amount === null || r.type === "TRAVEL") return;
+    setPhase("submitting");
+    try {
+      const { request } = await createRequest({
+        type: r.type,
+        title: r.title,
+        description: r.description,
+        amount: r.amount,
+        currency: r.currency ?? "USD",
+        quantity: r.quantity,
+        deadline: r.deadline && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? r.deadline : null,
+        department:
+          r.department && r.department !== "General" && r.department.trim().length >= 2
+            ? r.department
+            : (user?.department ?? "General"),
+      });
+      toastSuccess("Request submitted");
+      setPending(null);
+      setDraftText("");
+      setPhase("idle");
+      setMessages([
+        greetingMessage(firstName),
+        {
+          id: crypto.randomUUID(),
+          role: "bot",
+          tone: "success",
+          text: `Submitted! "${request.title}" is now pending approval.`,
+          requestId: request.id,
+          requestTitle: request.title,
+        },
+      ]);
+    } catch (e) {
+      setPhase("idle");
+      setMessages((prev) => [
+        ...prev.map((x) => (x.id === m.id ? { ...x, stale: true } : x)),
+        { id: crypto.randomUUID(), role: "bot", tone: "error", text: errorMessage(e) },
+      ]);
+    }
+  }
+
+  function handleReview(m: ChatMessage) {
+    if (!m.card) return;
+    navigate("/requests/new", { state: { prefill: m.card } });
+    setOpen(false);
+  }
+
+  function handleDiscard(m: ChatMessage) {
+    setPending(null);
+    setDraftText("");
+    setPhase("idle");
+    setMessages((prev) => [
+      ...prev.map((x) => (x.id === m.id || x.awaitingConfirm ? { ...x, stale: true } : x)),
+      { id: crypto.randomUUID(), role: "bot", text: "Draft discarded. What else do you need?" },
+    ]);
+  }
+
+  function handleViewRequest(m: ChatMessage) {
+    if (!m.requestId) return;
+    navigate(`/requests/${m.requestId}`);
+    setOpen(false);
+  }
+
+  function handleOpenTravel() {
+    navigate("/travel");
+    setOpen(false);
+  }
+
+  function renderCardMessage(m: ChatMessage) {
+    const r = m.card;
+    if (!r) return null;
+    const confidence = Math.round(r.confidence * 100);
+    const isTravel = r.type === "TRAVEL";
+    const missingAmount = r.amount === null;
+    const busy = phase === "submitting" || phase === "parsing";
+    return (
+      <div className="w-full rounded-control border border-border bg-surface-sunken p-4">
+        <div className="flex items-center justify-between gap-2">
+          <Badge value={r.type} className="px-2! py-0.5! text-[11px]!" />
+          <span className="text-[11px] font-medium text-ink-faint">{confidence}% match</span>
+        </div>
+        <p className="mt-2.5 text-sm font-semibold leading-snug text-ink">{r.title}</p>
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
+          <div>
+            <dt className="text-[11px] font-medium text-ink-faint">Amount</dt>
+            <dd className="mt-0.5 text-sm text-ink">
+              {r.amount !== null ? formatMoney(r.amount, r.currency ?? "USD") : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-medium text-ink-faint">Quantity</dt>
+            <dd className="mt-0.5 text-sm text-ink">{r.quantity !== null ? r.quantity : "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-medium text-ink-faint">Department</dt>
+            <dd className="mt-0.5 text-sm text-ink">{r.department || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-medium text-ink-faint">Deadline</dt>
+            <dd className="mt-0.5 text-sm text-ink">{r.deadline ?? "—"}</dd>
+          </div>
+        </dl>
+        <div className="mt-3 h-1.5 w-full rounded-pill bg-border">
+          <div className="h-full rounded-pill bg-accent" style={{ width: `${confidence}%` }} />
+        </div>
+        {r.matched.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {r.matched.slice(0, 6).map((token, i) => (
+              <span
+                key={`${token}-${i}`}
+                className="rounded-pill bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-strong"
+              >
+                {token}
+              </span>
+            ))}
+          </div>
+        )}
+        {missingAmount && (
+          <p className="mt-3 text-xs text-ink-muted">
+            No amount found — tell me the budget (e.g. 'around 4k')
+          </p>
+        )}
+        {isTravel && (
+          <div className="mt-3 rounded-control border border-info/15 bg-info-soft px-3 py-2.5 text-xs text-info-strong">
+            <p>Travel requests need trip details — use the Travel page.</p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-2 px-2.5! py-1.5! text-xs!"
+              onClick={handleOpenTravel}
+            >
+              Open Travel page
+            </Button>
+          </div>
+        )}
+        {!m.stale && (
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="px-2.5! py-1.5! text-xs!"
+              disabled={missingAmount || isTravel || busy}
+              onClick={() => handleCardSubmit(m)}
+            >
+              Submit request
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="px-2.5! py-1.5! text-xs!"
+              disabled={busy}
+              onClick={() => handleReview(m)}
+            >
+              Review in form
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="px-2.5! py-1.5! text-xs!"
+              disabled={busy}
+              onClick={() => handleDiscard(m)}
+            >
+              Discard
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const showSuggestions =
+    messages.length === 1 && messages[0].role === "bot" && !pending && phase === "idle";
+
+  return (
+    <>
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open NSPay assistant"
+          className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-strong text-white shadow-control transition-transform duration-150 hover:scale-105"
+        >
+          <svg
+            className="h-6 w-6"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+            />
+          </svg>
+        </button>
+      )}
+      {open && (
+        <aside
+          role="dialog"
+          aria-label="NSPay assistant"
+          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-surface shadow-2xl sm:max-w-sm"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
+            <div>
+              <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">
+                NSPay Assistant
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Describe what you need — I'll fill the request
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close assistant"
+              className="rounded-sm p-1.5 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" d="m5 5 10 10M15 5 5 15" />
+              </svg>
+            </button>
+          </div>
+          <div ref={listRef} aria-live="polite" className="flex-1 space-y-3 overflow-y-auto p-4">
+            {messages.map((m) => {
+              if (m.role === "user") {
+                return (
+                  <div
+                    key={m.id}
+                    className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-accent px-3.5 py-2 text-sm text-white"
+                  >
+                    {m.text}
+                  </div>
+                );
+              }
+              if (m.awaitingConfirm) {
+                return (
+                  <div
+                    key={m.id}
+                    className="mr-auto max-w-[85%] rounded-2xl rounded-bl-sm border border-border bg-surface-sunken px-3.5 py-2 text-sm text-ink"
+                  >
+                    {m.text}
+                    {!m.stale && (
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          className="px-2.5! py-1.5! text-xs!"
+                          disabled={phase === "submitting"}
+                          onClick={() => void handleSubmitConfirm(m)}
+                        >
+                          {phase === "submitting" ? (
+                            <>
+                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                              Submitting…
+                            </>
+                          ) : (
+                            "Yes, submit"
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="px-2.5! py-1.5! text-xs!"
+                          disabled={phase === "submitting"}
+                          onClick={() => handleKeepEditing(m)}
+                        >
+                          Keep editing
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              if (m.card) {
+                return <div key={m.id}>{renderCardMessage(m)}</div>;
+              }
+              if (m.tone === "error") {
+                return <ErrorBanner key={m.id} message={m.text ?? ""} />;
+              }
+              return (
+                <div
+                  key={m.id}
+                  className={`mr-auto max-w-[85%] rounded-2xl rounded-bl-sm border px-3.5 py-2 text-sm ${
+                    m.tone === "success"
+                      ? "border-success/20 bg-success-soft text-success-strong"
+                      : "border-border bg-surface-sunken text-ink"
+                  }`}
+                >
+                  {m.text}
+                  {m.requestId && (
+                    <div className="mt-2.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="px-2.5! py-1.5! text-xs!"
+                        onClick={() => handleViewRequest(m)}
+                      >
+                        View request
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {phase === "parsing" && (
+              <div className="mr-auto flex w-fit items-center gap-2 rounded-2xl rounded-bl-sm border border-border bg-surface-sunken px-3.5 py-2 text-sm text-ink">
+                <Spinner className="py-0! [&>div]:h-4! [&>div]:w-4!" />
+                <span>Analyzing…</span>
+              </div>
+            )}
+            {showSuggestions && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {SUGGESTIONS.map((s) => (
+                  <Button
+                    key={s}
+                    type="button"
+                    variant="secondary"
+                    className="px-2.5! py-1.5! text-xs!"
+                    onClick={() => void handleSend(s)}
+                  >
+                    {s}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="border-t border-border p-3">
+            <div className="flex items-center gap-2">
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                placeholder="Describe what you need…"
+                aria-label="Message NSPay assistant"
+                autoFocus
+                disabled={inputDisabled}
+                className="px-3.5! py-2!"
+              />
+              <Button
+                type="button"
+                aria-label="Send message"
+                className="px-2.5! py-2!"
+                disabled={inputDisabled}
+                onClick={() => void handleSend()}
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M22 2 11 13M22 2 15 22l-4-9-9-4 20-7z"
+                  />
+                </svg>
+              </Button>
+            </div>
+          </div>
+        </aside>
+      )}
+    </>
+  );
+}

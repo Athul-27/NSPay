@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ChatAssistant } from "./ChatAssistant";
 import { useAuth } from "../context/AuthContext";
 import * as api from "../lib/api";
 import type { Notification, Role } from "../lib/types";
@@ -417,6 +418,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <ChatAssistant />
     </div>
   );
 }
