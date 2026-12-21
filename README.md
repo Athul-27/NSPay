@@ -1,78 +1,134 @@
-# NSPay
+<div align="center">
 
-**NSPay — Every dollar, accounted for.** AI-native procurement & travel workflow: describe a need in plain language, and NSPay prefills the request via AI intake, runs budget/policy checks, routes it through configurable multi-step approvals, handles travel + reimbursement with receipt duplicate detection, and rolls everything up into monthly project cost in USD — with Excel/PDF export, notifications, and admin configuration.
+```
+███╗   ██╗███████╗██████╗  █████╗ ██╗   ██╗  █████╗ ██╗   ██╗
+████╗  ██║██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝ ██╔══██╗╚██╗ ██╔╝
+██╔██╗ ██║███████╗██║   ██║███████║ ╚████╔╝  ███████║ ╚████╔╝
+██║╚██╗██║ ╚════██║██║   ██║██╔══██║  ╚██╔╝   ██╔══██║  ╚██╔╝
+██║ ╚████║ ███████║╚██████╔╝██║  ██║   ██║    ██║  ██║   ██║
+╚═╝  ╚═══╝ ╚══════╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═╝  ╚═╝   ╚═╝
+```
 
-## Features
+### 💸 Every dollar, accounted for.
 
-- **AI intake (mock, LLM-swappable):** plain-language request → prefilled form with confidence and matched chips
-- **Budget & policy checks:** department monthly limits (normalized to USD) block or warn on submit
-- **Configurable approval chains:** multi-step, template-driven approvals per request type
-- **Travel & reimbursement:** domestic/international travel, receipt upload (multer), duplicate detection (same vendor + amount within ±2 days)
-- **Multi-currency:** fixed USD-based rates table normalizes amounts for budget checks and rollups
-- **Monthly project cost rollup** in normalized USD per project/month
-- **Notifications, filters, exports:** in-app feed, list filters, Excel (exceljs) + PDF (pdfkit) export
-- **Admin configuration:** approval templates, budget policies, user roles
+**The AI-native procurement & travel command center.**
+Describe a need in plain language → NSPay parses it, checks policy & budget,
+routes it through multi-step approvals, and rolls every dollar up into
+monthly project spend in USD. 🚀
 
-## Tech Stack
+[![React 19](https://img.shields.io/badge/React_19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
+[![Express 5](https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL_18-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Prisma 6](https://img.shields.io/badge/Prisma_6-2D3748?style=for-the-badge&logo=prisma&logoColor=white)](https://www.prisma.io)
+[![Tailwind v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
+
+[![Tests](https://img.shields.io/badge/unit_tests-41_passing-22c55e?style=flat-square)](#-running-tests)
+[![Status](https://img.shields.io/badge/status-demo_ready-b91c1c?style=flat-square)](#-the-60-second-demo)
+[![AI](https://img.shields.io/badge/AI_intake-LLM_swappable-a855f7?style=flat-square)](#-notes--future-proofing)
+[![Currencies](https://img.shields.io/badge/currencies-9_to_USD-f59e0b?style=flat-square)](#-features)
+
+</div>
+
+---
+
+## 🤖 Meet the NSPay Assistant
+
+> [!IMPORTANT]
+> A floating **AI chat assistant** lives in the corner of every page.
+> Type *"5 laptops for Engineering around 6000 USD by Feb 20"* → get a parsed
+> request card with confidence score → hit **Submit** → it's routed for approval.
+> No forms. No friction. Magic. ✨
+
+The assistant can also **refine drafts conversationally** ("make it 8 laptops"),
+hand off to a fully prefilled editable form (**Review in form**), or redirect
+travel requests to the Travel page.
+
+---
+
+## ✨ Features
+
+| | Feature | What it does |
+|---|---|---|
+| 🧠 | **AI Intake** | Plain language → structured request: type, department, amount, currency, quantity, deadline — with confidence % and matched-token chips. Rule-based today, **LLM-swappable** by design. |
+| 💬 | **Chat Assistant** | Conversational request creation with confirm-before-submit safety. |
+| 🛡️ | **Budget & Policy Gates** | Department monthly limits (USD-normalized): **hard block (422)** over limit, **warning banner** over 80%. |
+| 🔀 | **Approval Chains** | Template-driven, multi-step, per request type. Admins rewire them at runtime — zero code changes. |
+| ✈️ | **Travel & Reimbursement** | Domestic/international trips, receipt upload (JPEG/PNG/WEBP/PDF), **duplicate detection** (same vendor + amount ± 48h). |
+| 💱 | **Multi-Currency** | 9 currencies normalized to USD for every budget check and rollup. |
+| 📊 | **Monthly Rollups** | Spend by project, department & month — filterable live dashboard with hand-rolled SVG charts. |
+| 📤 | **Excel + PDF Export** | One click, honors every active filter. Branded landscape PDF. |
+| 🔔 | **Notifications** | Every approval step, rejection, payment and reimbursement fires an in-app notification. |
+| 🎨 | **Ramp-caliber UI** | Dark mode, animations, accessible modals, currency-scatter login screen. |
+
+---
+
+## 🏗️ Architecture
+
+```
+ ┌─────────────────────┐      REST / JSON      ┌──────────────────────┐
+ │   React 19 SPA      │ ────────────────────► │   Express 5 API      │
+ │   Vite · Tailwind 4 │ ◄──────────────────── │   TypeScript · Zod   │
+ │   Chat Assistant    │      JWT Bearer       ├──────────────────────┤
+ └─────────────────────┘                       │  Service Layer       │
+                                               │  lifecycle · intake  │
+                                               │  policy · rollup     │
+                                               │  duplicate · export  │
+                                               ├──────────────────────┤
+                                               │  Prisma 6 ORM        │
+                                               └──────────┬───────────┘
+                                                          ▼
+                                               ┌──────────────────────┐
+                                               │   PostgreSQL 18      │
+                                               │   + /uploads (disk)  │
+                                               └──────────────────────┘
+```
+
+---
+
+## 🛠️ Tech Stack
 
 | Layer | Tech |
 |---|---|
-| Client | React 19, Vite 8, Tailwind CSS v4, TypeScript |
-| Server | Express 5, TypeScript |
-| DB / ORM | PostgreSQL 18, Prisma 6 |
-| Auth | JWT + bcrypt |
-| Validation | Zod |
-| Tests | Vitest (28+ unit tests) |
-| Exports / uploads | exceljs, pdfkit, multer |
+| 🖥️ Client | **React 19** · **Vite 8** · **Tailwind CSS v4** · TypeScript · react-router 7 |
+| ⚙️ Server | **Express 5** · TypeScript (NodeNext ESM) · Zod v4 · multer |
+| 🗄️ Data | **PostgreSQL 18** · **Prisma 6** |
+| 🔐 Auth | JWT (12h) · bcryptjs · role guards (REQUESTER / APPROVER / ADMIN) |
+| 📤 Reports | ExcelJS · PDFKit |
+| 🧪 Tests | Vitest — **41 unit tests** |
 
-## Project Structure
+---
 
-```
-Hackathon/
-├── NSPay.bat               # one-click launcher (double-click on Windows)
-├── launcher.ps1             # launcher GUI + headless -AutoRun/-AutoStop modes
-├── PLAN.md                  # build plan & demo script
-├── server/
-│   ├── prisma/              # schema + seed
-│   ├── src/
-│   │   ├── routes/          # auth, requests, approvals, intake, travel, ...
-│   │   ├── services/        # policy, budget, approval, intake, export, ...
-│   │   ├── middleware/      # JWT auth, zod validation, error handler
-│   │   └── lib/             # prisma client, jwt, exchange rates
-│   └── tests/               # Vitest unit tests
-└── client/
-    └── src/
-        ├── pages/           # Login, Dashboard, NewRequest, Requests, Approvals, Travel, Reimbursement, Admin
-        ├── components/
-        ├── lib/             # typed API client
-        └── context/         # auth context
-```
+## 🚀 Getting Started
 
-## Getting Started
+### ⚡ One-Click Launch (Windows)
 
-### One-Click Launch (Windows)
+Double-click **`NSPay.bat`** 🖱️ — the launcher checks PostgreSQL, the API
+(`:4000`) and the web UI (`:5173`), starts whatever is down, waits for the
+health check, and opens your browser.
 
-Double-click **`NSPay.bat`** in the repo root. A launcher window opens showing live status for PostgreSQL, the API (:4000), and the web UI (:5173):
+| Button | Action |
+|---|---|
+| ▶️ **Run NSPay** | Starts everything (idempotent), then opens http://localhost:5173 |
+| 🌐 **Open UI** | Opens the web UI (enabled once running) |
+| ⏹️ **Stop All** | Stops API + web (PostgreSQL service keeps running) |
 
-- **Run NSPay** — starts whatever is down (idempotent), waits for the health check, then opens http://localhost:5173
-- **Open UI** — opens the web UI (enabled once it's running)
-- **Stop All** — stops the API and web servers (PostgreSQL service is left running)
-
-Headless equivalents:
+Headless mode:
 
 ```powershell
-powershell -File launcher.ps1 -AutoRun [-NoBrowser]   # start everything, wait for health, exit 0/1
+powershell -File launcher.ps1 -AutoRun [-NoBrowser]   # start everything, exit 0/1
 powershell -File launcher.ps1 -AutoStop               # stop API + web
 ```
 
-### Prerequisites
+### 📋 Prerequisites
 
-- Node.js 20+
+- Node.js **20+**
 - PostgreSQL running locally
 
-### Database
+### 🗄️ Database
 
-Create the role and database as the `postgres` superuser:
+Create role + database as the `postgres` superuser:
 
 ```sql
 CREATE USER hackathon_app WITH PASSWORD 'admin' CREATEDB;
@@ -80,15 +136,15 @@ CREATE DATABASE hackathon OWNER hackathon_app;
 GRANT ALL ON SCHEMA public TO hackathon_app;
 ```
 
-### Server
+### ⚙️ Server
 
 ```bash
 cd server
 npm install
 cp .env.example .env        # set DATABASE_URL, JWT_SECRET, PORT
 npx prisma migrate deploy
-npm run db:seed
-npm run dev                 # tsx watch, http://localhost:4000
+npm run db:seed             # 👥 demo users · 📜 approval templates · 💰 budget policies · 📦 60+ demo requests
+npm run dev                 # tsx watch → http://localhost:4000
 ```
 
 `server/.env`:
@@ -99,71 +155,143 @@ JWT_SECRET=<any long random string>
 PORT=4000
 ```
 
-Health check: `http://localhost:4000/health`
+> [!TIP]
+> Health check: **http://localhost:4000/health**
 
-### Client
+### 🖥️ Client
 
 ```bash
 cd client
 npm install
-npm run dev                 # http://localhost:5173
+npm run dev                 # → http://localhost:5173
 ```
 
-The dev server proxies `/api` and `/uploads` to the server on port 4000.
+The dev server proxies `/api` and `/uploads` to port `4000`.
 
-## Demo Accounts
+---
 
-All passwords: `password123`
+## 🔑 Demo Accounts
 
-| Email | Department | Role |
+> All passwords: **`password123`** 🤫
+
+| 👤 Email | 🏢 Department | 🎭 Role |
 |---|---|---|
-| requester@demo.com | Engineering | REQUESTER |
-| neha@demo.com | Sales | REQUESTER |
-| approver@demo.com | Management | APPROVER |
-| approver2@demo.com | Finance | APPROVER |
-| admin@demo.com | IT | ADMIN |
+| `requester@demo.com` | Engineering | REQUESTER |
+| `sahil@demo.com` | Engineering | REQUESTER |
+| `meera@demo.com` | Marketing | REQUESTER |
+| `neha@demo.com` | Sales | REQUESTER |
+| `ananya@demo.com` | Sales | REQUESTER |
+| `karan@demo.com` | HR | REQUESTER |
+| `divya@demo.com` | Operations | REQUESTER |
+| `approver@demo.com` | Management | ✅ APPROVER (step 1) |
+| `approver2@demo.com` | Finance | ✅ APPROVER (step 2) |
+| `admin@demo.com` | IT | 👑 ADMIN |
 
-## Running Tests
+---
 
-```bash
-cd server && npx vitest run
-```
+## 🎬 The 60-Second Demo
 
-Client production build:
+1. 🧑‍💻 Log in as `requester@demo.com` → click the **chat bubble** →
+   *"5 laptops for Engineering around 6000 USD by Feb 20"* → review the parsed
+   card → **Submit request**. *(Or use **New Request** → AI Intake box.)*
+2. 🛡️ Budget check passes → request goes **PENDING** through the 2-step
+   Material approval chain.
+3. ✅ Log in as `approver@demo.com` → **Approvals** → approve step 1 →
+   `approver2@demo.com` approves step 2 → status **APPROVED**, notifications fire.
+4. 👑 `admin@demo.com` → marks the request **PAID** from its detail page.
+5. ✈️ **Travel** page → book a trip → **Reimbursements** → upload receipts →
+   watch the **duplicate warning** fire for a repeated vendor+amount.
+6. 📊 **Dashboard** → filter by department/project/month → **Export XLSX / PDF**.
 
-```bash
-cd client && npm run build
-```
+---
 
-## API Overview
+## 📡 API Overview
 
 | Method | Endpoint | Notes |
 |---|---|---|
-| POST | `/api/auth/register` · `/api/auth/login` | JWT, bcrypt, rate-limited |
-| GET/POST | `/api/requests` | list (filters) + create |
-| GET | `/api/requests/:id` | detail + approval chain |
-| POST | `/api/requests/:id/approve` · `/reject` | approver-only, advances chain |
-| POST | `/api/intake` | mock AI: NL description → prefilled form |
-| GET | `/api/approvals/pending` | approver queue |
-| POST | `/api/travel` · `/api/travel/:id` | travel requests |
-| POST | `/api/reimbursements` | multipart w/ receipt upload |
-| GET | `/api/reimbursements/duplicates` | duplicate-detection report |
-| GET | `/api/notifications` · `/api/notifications/:id/read` | in-app feed |
-| GET | `/api/export/requests.xlsx` · `.pdf` | filtered export |
-| GET | `/api/admin/policies` · `/api/admin/templates` | budget policies + templates |
+| 🔐 POST | `/api/auth/register` · `/login` · `/me` | JWT + bcrypt, rate-limited |
+| 📦 GET/POST | `/api/requests` | list (type/status/department/currency/date/q filters) + create · drafts |
+| 📦 GET | `/api/requests/:id` | detail + full approval chain |
+| ✅ POST | `/api/requests/:id/approve` · `/reject` | current-step approver only, advances chain |
+| 🔄 PATCH | `/api/requests/:id/status` | submit draft · mark paid (admin) |
+| 🧠 POST | `/api/intake` | AI: NL description → structured draft + confidence |
+| 📥 GET | `/api/approvals/pending` | approver queue (role-gated) |
+| ✈️ POST/GET | `/api/travel` | travel requests + list |
+| 🧾 POST/GET | `/api/reimbursements` | multipart claim w/ up to 5 receipt files |
+| 👯 GET | `/api/reimbursements/duplicates` | duplicate-receipt report |
+| ✅ POST | `/api/reimbursements/:id/approve` · `/reject` | approver/admin decision |
+| 🔔 GET | `/api/notifications` · POST `/:id/read` · `/read-all` | in-app feed |
+| 📊 GET | `/api/dashboard/rollup` | monthly USD rollup (department/project/status/date filters) |
+| 📤 GET | `/api/export/requests.xlsx` · `/requests.pdf` | filtered exports |
+| 👑 * | `/api/admin/users` · `/templates` · `/policies` | roles, approval chains, budget limits |
 
-## Demo Script
+---
 
-1. Log in as `requester@demo.com` → **New Request** → AI intake box: *"Engineering team needs 5 laptops around 1200 USD each before Dec 20"* → **Analyze** → form prefills → submit
-2. Budget check passes → approval chain runs (2 steps for MATERIAL)
-3. Log in as `approver@demo.com` → approve step 1; `approver2@demo.com` → approve step 2 → status APPROVED, notifications fire
-4. **Travel** page → **Reimbursements**: upload a receipt; a duplicate vendor+amount within ±2 days triggers a warning
-5. **Requests** page: use filters, then **Export XLSX / PDF**
-6. Log in as `admin@demo.com` → **Admin** tab: approval templates, budget policies, user roles
+## 📁 Project Structure
 
-## Notes
+```
+Hackathon/
+├── NSPay.bat                  # 🖱️ one-click launcher (double-click)
+├── launcher.ps1               # launcher GUI + headless -AutoRun/-AutoStop
+├── PLAN.md                    # build plan & demo script
+├── server/
+│   ├── prisma/                # schema + seed + seed-demo
+│   ├── src/
+│   │   ├── routes/            # auth · requests · approvals · intake · travel
+│   │   │                      # reimbursements · notifications · export · admin · dashboard
+│   │   ├── services/          # lifecycle · intake · policy · approval · rollup
+│   │   │                      # duplicate · export · notifications · status
+│   │   ├── middleware/        # JWT auth · zod validation · error handler
+│   │   └── lib/               # prisma · rates · serialize · errors · paths
+│   ├── tests/                 # 🧪 Vitest (41)
+│   └── uploads/               # 🧾 receipt files (served at /uploads)
+└── client/
+    └── src/
+        ├── pages/             # Login · Register · Dashboard · NewRequest · Requests
+        │                       # RequestDetail · Approvals · Travel · Reimbursements
+        │                       # Notifications · Admin
+        ├── components/        # ChatAssistant · CurrencyScatter · Layout · ui · Toast
+        ├── lib/               # typed API client · theme · types
+        └── context/           # auth context
+```
 
-- **Mock AI is swappable:** intake lives behind the `IntakeService` interface (`server/src/services/intake.ts`); `MockIntakeService` is the current implementation — a real LLM service can be dropped in without changing any callers.
-- **Multi-currency:** a fixed USD-based rates table (`server/src/lib/rates.ts`) normalizes all amounts for budget checks and rollups.
-- **Uploads:** receipt files are stored in a local `/uploads` directory on the server (created on startup), served at `/uploads`.
-- **Secrets:** `server/.env` is not committed; use `.env.example` as the template.
+---
+
+## 🧪 Running Tests
+
+```bash
+cd server && npx vitest run        # ✅ 41 passing
+cd client && npm run build         # production build (tsc + vite)
+```
+
+---
+
+## 📝 Notes & Future-Proofing
+
+> [!TIP]
+> **Mock AI is swappable** — intake lives behind the `IntakeService` interface
+> (`server/src/services/intake.ts`). Drop in a real LLM implementation and the
+> routes, chat assistant and confirmation flow stay **exactly the same**.
+
+> [!NOTE]
+> **Multi-currency** — a fixed USD-based rates table (`server/src/lib/rates.ts`)
+> normalizes every amount for budget checks and rollups.
+
+> [!NOTE]
+> **Uploads** — receipts are stored on local disk under `server/uploads`
+> (created on startup) and served at `/uploads`. For production: swap to
+> object storage (S3-compatible).
+
+> [!IMPORTANT]
+> **Secrets** — `server/.env` is never committed; use `.env.example` as the
+> template and set a long random `JWT_SECRET`.
+
+---
+
+<div align="center">
+
+**Built for the hackathon. Designed like production.** 💪
+
+*NSPay — every dollar, accounted for.*
+
+</div>
