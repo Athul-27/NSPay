@@ -5,6 +5,7 @@ import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
 import { receiptUpload } from "../lib/uploads.js";
 import { normalize } from "../lib/serialize.js";
+import { maskRequestPassport, maskRequestsPassport, stripFilePaths } from "../lib/redact.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
@@ -117,7 +118,9 @@ router.get("/", validate(listQuerySchema), async (req, res, next) => {
       },
       orderBy: { createdAt: "desc" },
     });
-    res.json({ requests: normalize(requests) });
+    res.json({
+      requests: stripFilePaths(normalize(maskRequestsPassport(requests, req.user!))),
+    });
   } catch (e) {
     next(e);
   }
@@ -131,11 +134,17 @@ router.post("/", validate(createSchema), async (req, res, next) => {
     }
     if (body.status === "DRAFT") {
       const request = await createDraftRequest(body, req.user!);
-      res.status(201).json({ request: normalize(request), duplicateWarnings: [] });
+      res.status(201).json({
+        request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))),
+        duplicateWarnings: [],
+      });
       return;
     }
     const { request, duplicateWarnings } = await createAndSubmitRequest(body, req.user!);
-    res.status(201).json({ request: normalize(request), duplicateWarnings });
+    res.status(201).json({
+      request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))),
+      duplicateWarnings,
+    });
   } catch (e) {
     next(e);
   }
@@ -164,7 +173,7 @@ router.get("/:id", async (req, res, next) => {
     if (!isOwner && !isStepApprover && req.user!.role === "REQUESTER") {
       throw new AppError(403, "Access denied");
     }
-    res.json({ request: normalize(request) });
+    res.json({ request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))) });
   } catch (e) {
     next(e);
   }
@@ -174,7 +183,7 @@ router.patch("/:id", validate(updateSchema), async (req, res, next) => {
   try {
     const { body } = req.validated as { body: z.infer<typeof updateSchema>["body"] };
     const request = await updateRequest(String(req.params.id), req.user!, body);
-    res.json({ request: normalize(request) });
+    res.json({ request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))) });
   } catch (e) {
     next(e);
   }
@@ -183,7 +192,7 @@ router.patch("/:id", validate(updateSchema), async (req, res, next) => {
 router.post("/:id/cancel", async (req, res, next) => {
   try {
     const request = await cancelRequest(String(req.params.id), req.user!);
-    res.json({ request: normalize(request) });
+    res.json({ request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))) });
   } catch (e) {
     next(e);
   }
@@ -271,7 +280,7 @@ router.post("/:id/receipts", receiptUpload.array("files", 5), async (req, res, n
       )
     );
 
-    res.status(201).json({ receipts: normalize(receipts), duplicateWarnings });
+    res.status(201).json({ receipts: stripFilePaths(normalize(receipts)), duplicateWarnings });
   } catch (e) {
     next(e);
   }
@@ -308,7 +317,7 @@ router.patch("/:id/status", async (req, res, next) => {
       req.user!,
       parsed.data.status
     );
-    res.json({ request: normalize(request) });
+    res.json({ request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))) });
   } catch (e) {
     next(e);
   }

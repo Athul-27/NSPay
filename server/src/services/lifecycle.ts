@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { fetchRates, toUsdAsync, toUsdWithRates } from "../lib/rates.js";
 import { combineWarnings, evaluateBudget, type BudgetVerdict } from "./policy.js";
-import { currentStep, pickTemplate } from "./approval.js";
+import { currentStep, needsAdminRouting, pickTemplate } from "./approval.js";
 import { findDuplicateRequests } from "./duplicate.js";
 import {
   canCancelRequest,
@@ -214,6 +214,30 @@ export async function createAndSubmitRequest(
     include: { steps: { orderBy: { stepOrder: "asc" } } },
   });
   const template = pickTemplate(withNumericBounds(templates), amountUsd);
+  const needsRouting = needsAdminRouting(template);
+
+  let admin: { id: string } | null = null;
+  if (needsRouting) {
+    admin = await prisma.user.findFirst({
+      where: { role: "ADMIN" },
+      select: { id: true },
+    });
+    if (!admin) {
+      throw new AppError(
+        422,
+        "No active approval template for this request - submission blocked until an administrator configures one"
+      );
+    }
+  }
+
+  const stepRows: Array<{ approverId: string; stepOrder: number; templateId: string | null }> =
+    needsRouting
+      ? [{ approverId: admin!.id, stepOrder: 1, templateId: null }]
+      : template!.steps.map((s) => ({
+          approverId: s.approverId,
+          stepOrder: s.stepOrder,
+          templateId: template!.id,
+        }));
 
   const request = await prisma.purchaseRequest.create({
     data: {
@@ -227,7 +251,7 @@ export async function createAndSubmitRequest(
       projectId: input.projectId ?? null,
       department: input.department,
       budgetWarning: verdict.warning,
-      status: template ? "PENDING" : "APPROVED",
+      status: "PENDING",
       createdById: user.id,
       ...(input.travel
         ? {
@@ -247,35 +271,25 @@ export async function createAndSubmitRequest(
             },
           }
         : {}),
-      ...(template
-        ? {
-            approvalSteps: {
-              create: template.steps.map((s) => ({
-                approverId: s.approverId,
-                stepOrder: s.stepOrder,
-                templateId: template.id,
-              })),
-            },
-          }
-        : {}),
+      approvalSteps: { create: stepRows },
     },
     include: REQUEST_INCLUDE,
   });
 
-  if (template && template.steps.length > 0) {
-    const first = template.steps[0];
+  if (needsRouting) {
+    await notify(
+      admin!.id,
+      "APPROVAL_REQUIRED",
+      "Approval needed",
+      `${user.name} submitted "${request.title}" (${request.type}) - no matching approval template, routed to you as administrator.`
+    );
+  } else {
+    const first = template!.steps[0];
     await notify(
       first.approverId,
       "APPROVAL_REQUIRED",
       "Approval needed",
       `${user.name} submitted "${request.title}" (${request.type}) — you are step ${first.stepOrder}.`
-    );
-  } else {
-    await notify(
-      user.id,
-      "AUTO_APPROVED",
-      "Request auto-approved",
-      `"${request.title}" had no active approval template and was auto-approved.`
     );
   }
 
@@ -422,46 +436,59 @@ export async function transitionRequestStatus(
   const amountUsd = await toUsdAsync(Number(request.amount), request.currency);
   const template = pickTemplate(withNumericBounds(templates), amountUsd);
 
-  const stepsTemplate =
-    request.approvalSteps.length === 0 && template !== null && template.steps.length > 0
-      ? template
-      : null;
-  const status = request.approvalSteps.length > 0 || template !== null ? "PENDING" : "APPROVED";
+  const hasSteps = request.approvalSteps.length > 0;
+  const needsRouting = !hasSteps && needsAdminRouting(template);
+  const stepsTemplate = !hasSteps && !needsRouting ? template : null;
+
+  let admin: { id: string } | null = null;
+  if (needsRouting) {
+    admin = await prisma.user.findFirst({
+      where: { role: "ADMIN" },
+      select: { id: true },
+    });
+    if (!admin) {
+      throw new AppError(
+        422,
+        "No active approval template for this request - submission blocked until an administrator configures one"
+      );
+    }
+  }
+
+  const stepRows: Array<{ approverId: string; stepOrder: number; templateId: string | null }> =
+    needsRouting
+      ? [{ approverId: admin!.id, stepOrder: 1, templateId: null }]
+      : stepsTemplate
+        ? stepsTemplate.steps.map((s) => ({
+            approverId: s.approverId,
+            stepOrder: s.stepOrder,
+            templateId: stepsTemplate.id,
+          }))
+        : [];
 
   const updated = await prisma.purchaseRequest.update({
     where: { id: requestId },
     data: {
-      status,
+      status: "PENDING",
       budgetWarning: verdict.warning,
-      ...(stepsTemplate
-        ? {
-            approvalSteps: {
-              create: stepsTemplate.steps.map((s) => ({
-                approverId: s.approverId,
-                stepOrder: s.stepOrder,
-                templateId: stepsTemplate.id,
-              })),
-            },
-          }
-        : {}),
+      ...(stepRows.length > 0 ? { approvalSteps: { create: stepRows } } : {}),
     },
     include: REQUEST_INCLUDE,
   });
 
-  if (stepsTemplate) {
+  if (needsRouting) {
+    await notify(
+      admin!.id,
+      "APPROVAL_REQUIRED",
+      "Approval needed",
+      `${user.name} submitted "${request.title}" (${request.type}) - no matching approval template, routed to you as administrator.`
+    );
+  } else if (stepsTemplate) {
     const first = stepsTemplate.steps[0];
     await notify(
       first.approverId,
       "APPROVAL_REQUIRED",
       "Approval needed",
       `${user.name} submitted "${request.title}" (${request.type}) — you are step ${first.stepOrder}.`
-    );
-  } else if (status === "APPROVED") {
-    await notify(
-      request.createdById,
-      "AUTO_APPROVED",
-      "Request auto-approved",
-      `"${request.title}" had no active approval template and was auto-approved.`
     );
   }
 

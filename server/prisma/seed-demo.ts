@@ -1,6 +1,9 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { pickTemplate } from "../src/services/approval.js";
+import { UPLOADS_DIR } from "../src/lib/paths.js";
 
 const prisma = new PrismaClient();
 
@@ -148,6 +151,15 @@ function createdAtDate(): Date {
   return chance(0.4) ? daysAgo(randInt(0, 30)) : daysAgo(randInt(31, 180));
 }
 
+function ensureUploadFile(relativePath: string): void {
+  const absolutePath = path.join(UPLOADS_DIR, relativePath);
+  const dir = path.dirname(absolutePath);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  if (!existsSync(absolutePath)) {
+    writeFileSync(absolutePath, "NSPay demo receipt placeholder\n");
+  }
+}
+
 function buildPlan(count: number): RequestStatus[] {
   const quota: Array<[RequestStatus, number]> = [
     ["DRAFT", Math.max(1, Math.round(count * 0.1))],
@@ -228,6 +240,19 @@ async function main() {
         name: "Service — 1-step",
         requestType: "SERVICE",
         steps: { create: [{ approverId: arjun.id, stepOrder: 1 }] },
+      },
+    });
+  }
+
+  const miscTemplateCount = await prisma.approvalTemplate.count({
+    where: { requestType: "MISC" },
+  });
+  if (miscTemplateCount === 0 && priya) {
+    await prisma.approvalTemplate.create({
+      data: {
+        name: "Misc — 1-step",
+        requestType: "MISC",
+        steps: { create: [{ approverId: priya.id, stepOrder: 1 }] },
       },
     });
   }
@@ -315,7 +340,7 @@ async function main() {
         const stepCreate: Array<{
           approverId: string;
           stepOrder: number;
-          templateId: string;
+          templateId: string | null;
           status: StepState;
           comment?: string;
           decidedAt?: Date;
@@ -331,7 +356,7 @@ async function main() {
             stepCreate.push({
               approverId: s.approverId,
               stepOrder: s.stepOrder,
-              templateId: template?.id ?? "",
+              templateId: template?.id ?? null,
               status: approved ? "APPROVED" : "PENDING",
               comment: approved ? pick(APPROVE_COMMENTS) : undefined,
               decidedAt: approved ? decided(randInt(1, 3)) : undefined,
@@ -371,13 +396,35 @@ async function main() {
               createdAt: decided(5),
             });
           } else {
+            const adminUser = await tx.user.findFirst({
+              where: { role: "ADMIN" },
+              select: { id: true },
+            });
+            if (adminUser) {
+              stepCreate.push({
+                approverId: adminUser.id,
+                stepOrder: 1,
+                templateId: null,
+                status: "APPROVED",
+                comment: "Routed to administrator - no active approval template",
+                decidedAt: decided(1),
+              });
+              notifs.push({
+                userId: adminUser.id,
+                type: "APPROVAL_REQUIRED",
+                title: "Approval needed",
+                message: `${creator.name} submitted "${title}" (${type}) - no matching approval template, routed to you as administrator.`,
+                read: chance(0.25),
+                createdAt: decided(1),
+              });
+            }
             notifs.push({
               userId: creator.id,
-              type: "AUTO_APPROVED",
-              title: "Request auto-approved",
-              message: `"${title}" had no active approval template and was auto-approved.`,
+              type: "APPROVED",
+              title: "Request approved",
+              message: `"${title}" has been fully approved.`,
               read: chance(0.5),
-              createdAt: decided(1),
+              createdAt: decided(5),
             });
           }
           if (status === "PAID") {
@@ -590,10 +637,12 @@ async function main() {
       const isLast = j === parts - 1;
       const part = isLast ? round2(total - allocated) : round2(total / parts);
       allocated = round2(allocated + part);
+      const filePath = `demo/${reimb.id}-${j + 1}.pdf`;
+      ensureUploadFile(filePath);
       await prisma.receipt.create({
         data: {
           reimbursementId: reimb.id,
-          filePath: `demo/${reimb.id}-${j + 1}.pdf`,
+          filePath,
           vendor: RECEIPT_VENDORS[category],
           amount: part,
           currency: reimb.currency,
@@ -614,10 +663,12 @@ async function main() {
     const draftParts = [first, round2(total - first)];
     const draftVendors = ["OfficeSupply Co", "TechMart"];
     for (let j = 0; j < draftParts.length; j++) {
+      const filePath = `demo/draft-${draftRequest.id}-${j + 1}.pdf`;
+      ensureUploadFile(filePath);
       await prisma.receipt.create({
         data: {
           requestId: draftRequest.id,
-          filePath: `demo/draft-${draftRequest.id}-${j + 1}.pdf`,
+          filePath,
           vendor: draftVendors[j],
           amount: draftParts[j],
           currency: draftRequest.currency,
@@ -626,6 +677,14 @@ async function main() {
         },
       });
     }
+  }
+
+  const demoReceipts = await prisma.receipt.findMany({
+    where: { filePath: { startsWith: "demo/" } },
+    select: { filePath: true },
+  });
+  for (const rc of demoReceipts) {
+    ensureUploadFile(rc.filePath);
   }
 
   const intlTravel = await prisma.travelRequest.findFirst({

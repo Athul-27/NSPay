@@ -6,6 +6,7 @@ import { UPLOADS_DIR } from "./lib/paths.js";
 import { notFound, errorHandler } from "./middleware/error.js";
 import authRoutes from "./routes/auth.js";
 import requestRoutes from "./routes/requests.js";
+import receiptRoutes from "./routes/receipts.js";
 import approvalRoutes from "./routes/approvals.js";
 import intakeRoutes from "./routes/intake.js";
 import travelRoutes from "./routes/travel.js";
@@ -26,9 +27,9 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "hackathon-server", time: new Date().toISOString() });
 });
 
-app.use("/uploads", express.static(UPLOADS_DIR));
 app.use("/api/auth", authRoutes);
 app.use("/api/requests", requestRoutes);
+app.use("/api/receipts", receiptRoutes);
 app.use("/api/approvals", approvalRoutes);
 app.use("/api/intake", intakeRoutes);
 app.use("/api/travel", travelRoutes);

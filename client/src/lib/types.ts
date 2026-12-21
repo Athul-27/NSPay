@@ -41,7 +41,6 @@ export interface ApprovalStep {
 
 export interface Receipt {
   id: string;
-  filePath: string;
   vendor: string;
   amount: number;
   currency: string;

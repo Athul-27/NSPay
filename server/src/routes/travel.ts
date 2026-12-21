@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
 import { normalize } from "../lib/serialize.js";
+import { maskRequestPassport, maskRequestsPassport, stripFilePaths } from "../lib/redact.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { createAndSubmitRequest } from "../services/lifecycle.js";
@@ -70,7 +71,10 @@ router.post("/", validate(travelSchema), async (req, res, next) => {
       },
       req.user!
     );
-    res.status(201).json({ request: normalize(request), duplicateWarnings });
+    res.status(201).json({
+      request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))),
+      duplicateWarnings,
+    });
   } catch (e) {
     next(e);
   }
@@ -99,7 +103,7 @@ router.get("/", async (req, res, next) => {
       },
       orderBy: { createdAt: "desc" },
     });
-    res.json({ requests: normalize(requests) });
+    res.json({ requests: stripFilePaths(normalize(maskRequestsPassport(requests, req.user!))) });
   } catch (e) {
     next(e);
   }

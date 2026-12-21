@@ -80,17 +80,22 @@ async function request<T>(
   return data as T;
 }
 
-async function downloadFile(path: string, filename: string): Promise<void> {
+export async function downloadFile(path: string, filename?: string): Promise<void> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(path, { headers });
-  if (!res.ok) throw new ApiError(res.status, "Export failed");
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as
+      | { message?: string; error?: string }
+      | null;
+    throw new Error(data?.message ?? data?.error ?? `Download failed (${res.status})`);
+  }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = filename ?? (path.split("/").pop() || "receipt");
   document.body.appendChild(a);
   a.click();
   a.remove();

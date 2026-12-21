@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import {
   approveRequest,
   cancelRequest,
+  downloadFile,
   errorMessage,
   formatDate,
   formatDateTime,
@@ -655,9 +656,14 @@ export default function RequestDetail() {
               >
                 <div className="min-w-0">
                   <a
-                    href={`/uploads/${receipt.filePath}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      downloadFile(
+                        `/api/receipts/${receipt.id}/file`,
+                        `receipt-${receipt.vendor}-${receipt.id}.pdf`
+                      ).catch((err) => toast.error(errorMessage(err)));
+                    }}
                     className="text-sm font-medium text-accent-strong hover:underline"
                   >
                     {receipt.vendor}

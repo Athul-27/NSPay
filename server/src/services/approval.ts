@@ -33,6 +33,10 @@ function rangeWidth(t: TemplateRangeLike): number {
   return max - min;
 }
 
+export function needsAdminRouting(template: { steps: unknown[] } | null): boolean {
+  return template === null || template.steps.length === 0;
+}
+
 export function pickTemplate<T extends TemplateRangeLike>(
   templates: T[],
   amountUsd: number

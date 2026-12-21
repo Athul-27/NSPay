@@ -5,6 +5,7 @@ import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES } from "../lib/rates.js";
 import { receiptUpload } from "../lib/uploads.js";
 import { normalize } from "../lib/serialize.js";
+import { maskPassport, stripFilePaths } from "../lib/redact.js";
 import { requireAuth, requireRole, type AuthUser } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
@@ -108,7 +109,10 @@ router.post("/", receiptUpload.array("files", 5), validate(createSchema), async 
       )
     );
 
-    res.status(201).json({ reimbursement: normalize(reimbursement), duplicateWarnings: warnings });
+    res.status(201).json({
+      reimbursement: stripFilePaths(normalize(reimbursement)),
+      duplicateWarnings: warnings,
+    });
   } catch (e) {
     next(e);
   }
@@ -125,16 +129,31 @@ router.get("/", async (req, res, next) => {
       include: {
         receipts: true,
         requester: { select: { id: true, name: true } },
-        travelRequest: { include: { request: { select: { id: true, title: true, status: true } } } },
+        travelRequest: {
+          include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+        },
       },
       orderBy: { submittedAt: "desc" },
     });
+    const viewer = req.user!;
     res.json({
-      reimbursements: reimbursements.map((r) => ({
-        ...r,
-        amount: Number(r.amount),
-        receipts: r.receipts.map((rc) => ({ ...rc, amount: Number(rc.amount) })),
-      })),
+      reimbursements: stripFilePaths(
+        reimbursements.map((r) => {
+          const canSeePassport =
+            viewer.role === "ADMIN" || r.travelRequest.request.createdById === viewer.id;
+          return {
+            ...r,
+            amount: Number(r.amount),
+            travelRequest: {
+              ...r.travelRequest,
+              passportNumber: canSeePassport
+                ? r.travelRequest.passportNumber
+                : maskPassport(r.travelRequest.passportNumber),
+            },
+            receipts: r.receipts.map((rc) => ({ ...rc, amount: Number(rc.amount) })),
+          };
+        })
+      ),
     });
   } catch (e) {
     next(e);
@@ -173,7 +192,7 @@ router.get("/duplicates", async (req, res, next) => {
         }
       }
     }
-    res.json({ duplicates: pairs });
+    res.json({ duplicates: stripFilePaths(pairs) });
   } catch (e) {
     next(e);
   }
@@ -190,7 +209,9 @@ async function decideReimbursement(
     include: {
       receipts: true,
       requester: { select: { id: true, name: true } },
-      travelRequest: { include: { request: { select: { id: true, title: true, status: true } } } },
+      travelRequest: {
+        include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+      },
     },
   });
   if (!reimbursement) throw new AppError(404, "Reimbursement not found");
@@ -204,7 +225,9 @@ async function decideReimbursement(
     include: {
       receipts: true,
       requester: { select: { id: true, name: true } },
-      travelRequest: { include: { request: { select: { id: true, title: true, status: true } } } },
+      travelRequest: {
+        include: { request: { select: { id: true, title: true, status: true, createdById: true } } },
+      },
     },
   });
 
@@ -220,7 +243,19 @@ async function decideReimbursement(
     }.`
   );
 
-  return normalize(updated);
+  const canSeePassport =
+    decider.role === "ADMIN" || updated.travelRequest.request.createdById === decider.id;
+  const masked = {
+    ...updated,
+    travelRequest: {
+      ...updated.travelRequest,
+      passportNumber: canSeePassport
+        ? updated.travelRequest.passportNumber
+        : maskPassport(updated.travelRequest.passportNumber),
+    },
+  };
+
+  return stripFilePaths(normalize(masked));
 }
 
 router.post(
