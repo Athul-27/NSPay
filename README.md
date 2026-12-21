@@ -1,20 +1,20 @@
 <div align="center">
 
 ```
-███╗   ██╗███████╗██████╗  █████╗ ██╗   ██╗  █████╗ ██╗   ██╗
-████╗  ██║██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝ ██╔══██╗╚██╗ ██╔╝
-██╔██╗ ██║███████╗██║   ██║███████║ ╚████╔╝  ███████║ ╚████╔╝
-██║╚██╗██║ ╚════██║██║   ██║██╔══██║  ╚██╔╝   ██╔══██║  ╚██╔╝
-██║ ╚████║ ███████║╚██████╔╝██║  ██║   ██║    ██║  ██║   ██║
-╚═╝  ╚═══╝ ╚══════╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚═╝  ╚═╝   ╚═╝
+███╗   ██╗ ███████╗ ██████╗   █████╗   ██╗   ██╗ 
+████╗  ██║ ██╔════╝ ██╔══██╗ ██╔══██╗  ╚██╗ ██╔╝ 
+██╔██╗ ██║ ███████╗ ██████╔╝ ███████║   ╚████╔╝  
+██║╚██╗██║ ╚════██║ ██╔══██║ ╚██╔╝ ██║   ╚██╔╝   
+██║ ╚████║ ███████║ ██║  ██║  ╚═╝  ██║    ╚═╝    
+╚═╝  ╚═══╝ ╚══════╝ ╚═╝  ╚═╝  ╚═╝  ██║    ╚═╝    
 ```
 
-### 💸 Every dollar, accounted for.
+### 💸 Every rupee, accounted for.
 
 **The AI-native procurement & travel command center.**
 Describe a need in plain language → NSPay parses it, checks policy & budget,
-routes it through multi-step approvals, and rolls every dollar up into
-monthly project spend in USD. 🚀
+routes it through multi-step approvals, and rolls every rupee up into
+monthly project spend in INR. 🚀
 
 [![React 19](https://img.shields.io/badge/React_19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![Express 5](https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com)
@@ -27,7 +27,7 @@ monthly project spend in USD. 🚀
 [![Tests](https://img.shields.io/badge/unit_tests-152_passing-22c55e?style=flat-square)](#-running-tests)
 [![Status](https://img.shields.io/badge/status-demo_ready-b91c1c?style=flat-square)](#-the-60-second-demo)
 [![AI](https://img.shields.io/badge/AI_intake-LLM_swappable-a855f7?style=flat-square)](#-notes--future-proofing)
-[![Currencies](https://img.shields.io/badge/currencies-9_to_USD-f59e0b?style=flat-square)](#-features)
+[![Currencies](https://img.shields.io/badge/currencies-9_to_INR-f59e0b?style=flat-square)](#-features)
 
 </div>
 
@@ -37,7 +37,7 @@ monthly project spend in USD. 🚀
 
 > [!IMPORTANT]
 > A floating **AI chat assistant** lives in the corner of every page.
-> Type *"5 laptops for Engineering around 6000 USD by Feb 20"* → get a parsed
+> Type *"5 laptops for Engineering around 6000 INR by Feb 20"* → get a parsed
 > request card with confidence score → hit **Submit** → it's routed for approval.
 > No forms. No friction. Magic. ✨
 
@@ -53,10 +53,10 @@ travel requests to the Travel page.
 |---|---|---|
 | 🧠 | **AI Intake** | Plain language → structured request: type, department, amount, currency, quantity, deadline — with confidence % and matched-token chips. Rule-based today, **LLM-swappable** by design. |
 | 💬 | **Chat Assistant** | Conversational request creation with confirm-before-submit safety. |
-| 🛡️ | **Budget & Policy Gates** | Department **and per-project** monthly limits (USD-normalized): **hard block (422)** over limit, **warning banner** over 80%. Admins manage project budgets at runtime. |
-| 🔀 | **Approval Chains** | Template-driven, multi-step, per request type — **routed by amount** (low-value vs high-value templates via min/max USD bands). Admins rewire them at runtime — zero code changes. |
+| 🛡️ | **Budget & Policy Gates** | Department **and per-project** monthly limits (INR-normalized): **hard block (422)** over limit, **warning banner** over 80%. Admins manage project budgets at runtime. |
+| 🔀 | **Approval Chains** | Template-driven, multi-step, per request type — **routed by amount** (low-value vs high-value templates via INR bands: High Value ≥ ₹20,00,000 (minAmountInr 2000000); Low Value ≤ ₹85,000 (maxAmountInr 85000)). Admins rewire them at runtime — zero code changes. |
 | ✈️ | **Travel & Reimbursement** | Domestic/international trips with **passport & visa capture**, receipt upload (JPEG/PNG/WEBP/PDF) with spend categories, **duplicate detection** (same vendor + amount ± 48h). |
-| 💱 | **Multi-Currency** | 9 currencies normalized to USD for every budget check and rollup — **rates are DB-backed and admin-editable**, with static fallbacks. |
+| 💱 | **Multi-Currency** | 9 currencies normalized to INR (base currency, rate 1) for every budget check and rollup — other currencies convert to INR at snapshot time, and INR is the default request currency. **Rates are DB-backed and admin-editable**, with static fallbacks. |
 | 📊 | **Monthly Rollups** | Spend by project, department & month — filterable live dashboard with hand-rolled SVG charts. |
 | 📈 | **Spend Report** | Company-paid vs employee-paid vs pending totals, 6-month split chart, and travel **estimated-vs-actual variance**. |
 | ✏️ | **Edit, Cancel & Duplicate Guards** | Owners can edit or cancel their requests; creating a near-identical request (or receipt) surfaces a **dismissible duplicate warning**. |
@@ -195,7 +195,7 @@ The dev server proxies `/api` to port `4000`.
 ## 🎬 The 60-Second Demo
 
 1. 🧑‍💻 Log in as `requester@demo.com` → click the **chat bubble** →
-   *"5 laptops for Engineering around 6000 USD by Feb 20"* → review the parsed
+   *"5 laptops for Engineering around 6000 INR by Feb 20"* → review the parsed
    card → **Submit request**. *(Or use **New Request** → AI Intake box.)*
 2. 🛡️ Budget check passes → request goes **PENDING** through the 2-step
    Material approval chain.
@@ -238,7 +238,7 @@ The dev server proxies `/api` to port `4000`.
 | 💳 POST | `/api/reimbursements/:id/pay` | admin: APPROVED → **PAID** (else 409) |
 | 🔔 GET | `/api/notifications` · POST `/:id/read` · `/read-all` | in-app feed |
 | 📁 GET | `/api/projects` | active project budgets (for the request form) |
-| 📊 GET | `/api/dashboard/rollup` | monthly USD rollup (department/project/status/date filters) |
+| 📊 GET | `/api/dashboard/rollup` | monthly INR rollup (department/project/status/date filters) |
 | 📈 GET | `/api/dashboard/report` | company-paid vs employee-paid vs pending · 6-month split · travel variance |
 | 📤 GET | `/api/export/requests.xlsx` · `/requests.pdf` | filtered exports |
 | 👑 * | `/api/admin/users` · `/templates` · `/policies` · `/projects` · `/rates` | roles, amount-banded chains, budget limits, project budgets, FX rates |
@@ -323,15 +323,15 @@ never to auto-approval.
 
 **`POST /api/reimbursements/:id/pay`** — ADMIN only. `APPROVED → PAID`,
 anything else **409** `"Reimbursement is not approved for payment"`. Notifies
-the requester. Completes the reimbursement lifecycle so `employeePaid` means
+the requester. Completes the reimbursement lifecycle so `employeePaidInr` means
 *actually paid*.
 
 ### 📈 Report semantics (revised)
 
 | Field | Definition |
 |---|---|
-| `employeePaidUsd` + monthly employee-paid | **PAID** reimbursements only |
-| `approvedAwaitingUsd` **(new, top-level)** | **APPROVED** reimbursements awaiting payment |
+| `employeePaidInr` + monthly employee-paid | **PAID** reimbursements only |
+| `approvedAwaitingInr` **(new, top-level)** | **APPROVED** reimbursements awaiting payment |
 | Travel variance "actual" | **APPROVED/PAID** reimbursements only |
 | Monthly reimbursement bucketing | By the parent travel's `createdAt` (falls back to the reimbursement's `submittedAt`) |
 
@@ -355,19 +355,19 @@ PENDING).
 
 ### 💱 FX snapshots
 
-USD amounts are snapshotted at write time, so history never drifts when an
+INR amounts are snapshotted at write time, so history never drifts when an
 admin edits a rate later:
 
 | Model | Snapshot fields |
 |---|---|
-| `PurchaseRequest`, `Reimbursement` | `amountUsd` + `fxRateToUsd` |
-| `TravelRequest` | `estimatedCostUsd` + `fxRateToUsd` |
+| `PurchaseRequest`, `Reimbursement` | `amountInr` + `fxRateToInr` |
+| `TravelRequest` | `estimatedCostInr` + `fxRateToInr` |
 
 Written at create/submit/edit; read with fallback to live rates for legacy
 rows. Backfill history once:
 
 ```bash
-cd server && npm run db:backfill-usd
+cd server && npm run db:backfill-inr
 ```
 
 ### ⚠️ Template overlap warnings
@@ -380,7 +380,7 @@ deterministically (most bounds first, then narrowest band).
 
 ### 🧹 Duplicate hygiene
 
-- **Semantic request dedupe**: a near-copy matches when the USD amount is
+- **Semantic request dedupe**: a near-copy matches when the INR amount is
   within **1%** AND title Jaccard ≥ **0.5** OR description Jaccard ≥ **0.8**
   (same requester, recent window) — surfaced as a dismissible warning.
 - **Orphaned upload cleanup**: files are unlinked when the DB write fails;
@@ -398,7 +398,9 @@ deterministically (most bounds first, then narrowest band).
 > [!NOTE]
 > **Multi-currency** — rates live in the database (`Rate` table, admin-editable
 > via `/api/admin/rates`) with static fallbacks in `server/src/lib/rates.ts`;
-> every amount is USD-normalized for budget checks and rollups.
+> INR is the base currency (rate 1) and every amount is INR-normalized for
+> budget checks and rollups — other currencies convert to INR at snapshot
+> time, and INR is the default request currency.
 
 > [!NOTE]
 > **Uploads** — receipts are stored on local disk under `server/uploads`
@@ -416,6 +418,6 @@ deterministically (most bounds first, then narrowest band).
 
 **Built for the hackathon. Designed like production.** 💪
 
-*NSPay — every dollar, accounted for.*
+*NSPay — every rupee, accounted for.*
 
 </div>
