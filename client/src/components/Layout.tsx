@@ -334,10 +334,10 @@ export default function Layout() {
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-[15px] font-bold text-white shadow-control">
-              P
+              N
             </div>
             <span className="hidden text-[15px] font-semibold tracking-[-0.01em] text-ink sm:block">
-              ProcureFlow
+              NSPay
             </span>
           </div>
           <div className="flex items-center gap-3">

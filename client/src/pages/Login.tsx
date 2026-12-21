@@ -25,11 +25,11 @@ export default function Login() {
       <Card className="w-full max-w-md p-8 sm:p-10">
         <div className="mb-8 flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-lg font-bold text-white shadow-control">
-            P
+            N
           </div>
           <div>
-            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">ProcureFlow</h1>
-            <p className="mt-1 text-sm text-ink-muted">AI-native procurement &amp; travel approvals</p>
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink">NSPay</h1>
+            <p className="mt-1 text-sm text-ink-muted">Every dollar, accounted for.</p>
           </div>
         </div>
 

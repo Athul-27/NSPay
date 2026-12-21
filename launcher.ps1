@@ -11,8 +11,8 @@ $ClientDir = Join-Path $RepoRoot "client"
 $ApiUrl = "http://localhost:4000/health"
 $WebUrl = "http://localhost:5173"
 $PgService = "postgresql-x64-18"
-$ApiTitle = "ProcureFlow API"
-$WebTitle = "ProcureFlow Web"
+$ApiTitle = "NSPay API"
+$WebTitle = "NSPay Web"
 
 $script:chDot = [char]0x25CF
 $script:chPlay = [char]0x25B6
@@ -102,7 +102,7 @@ function Stop-Everything {
 
 if ($AutoStop) {
     Stop-Everything
-    Write-Host "Stopped ProcureFlow API and Web (PostgreSQL service left running)."
+    Write-Host "Stopped NSPay API and Web (PostgreSQL service left running)."
     exit 0
 }
 
@@ -142,7 +142,7 @@ $script:last = @{ pg = "Unknown"; api = $false; web = $false }
 $script:ticks = 0
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "ProcureFlow Launcher"
+$form.Text = "NSPay Launcher"
 $form.BackColor = $colCanvas
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
@@ -167,8 +167,8 @@ function New-Label {
     return $l
 }
 
-$lblTitle = New-Label "ProcureFlow" 24 18 (New-Object System.Drawing.Font("Segoe UI Semibold", 15, [System.Drawing.FontStyle]::Bold)) $colInk
-$lblSubtitle = New-Label "AI Procurement & Travel - one-click launcher" 25 50 $fontSmall $colMuted
+$lblTitle = New-Label "NSPay" 24 18 (New-Object System.Drawing.Font("Segoe UI Semibold", 15, [System.Drawing.FontStyle]::Bold)) $colInk
+$lblSubtitle = New-Label "Every dollar, accounted for - one-click launcher" 25 50 $fontSmall $colMuted
 $form.Controls.Add($lblTitle)
 $form.Controls.Add($lblSubtitle)
 
@@ -209,7 +209,7 @@ function New-FlatButton {
 }
 
 $btnRefresh = New-FlatButton "Refresh" 372 88 84 28 $colSurface $colMuted
-$btnRun = New-FlatButton "$($script:chPlay)  Run ProcureFlow" 24 196 432 46 $colAccent ([System.Drawing.Color]::White) "Segoe UI Semibold" 11
+$btnRun = New-FlatButton "$($script:chPlay)  Run NSPay" 24 196 432 46 $colAccent ([System.Drawing.Color]::White) "Segoe UI Semibold" 11
 $btnRun.FlatAppearance.BorderSize = 0
 $btnOpen = New-FlatButton "Open UI" 24 254 210 38 $colSurface $colInk
 $btnStop = New-FlatButton "Stop All" 246 254 210 38 $colSurface $colDanger
@@ -284,7 +284,7 @@ $startTimer.Add_Tick({
         if (-not $NoBrowser) { Start-Process $WebUrl }
     } elseif ($script:ticks -ge 60) {
         $startTimer.Stop()
-        Set-Log "Timed out. Open the minimized 'ProcureFlow API' / 'ProcureFlow Web' console windows to see errors."
+        Set-Log "Timed out. Open the minimized 'NSPay API' / 'NSPay Web' console windows to see errors."
         $btnRun.Enabled = $true
     } else {
         $apiWord = "starting"
@@ -332,7 +332,7 @@ foreach ($b in @($btnOpen, $btnStop, $btnRefresh)) {
 
 $form.Add_Load({
     Update-Status
-    Set-Log "Ready. Click Run ProcureFlow to start everything."
+    Set-Log "Ready. Click Run NSPay to start everything."
 })
 
 $null = $form.ShowDialog()
