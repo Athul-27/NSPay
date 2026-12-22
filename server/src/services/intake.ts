@@ -29,13 +29,24 @@ const DEPARTMENT_KEYWORDS: Array<[RegExp, string]> = [
 ];
 
 const TYPE_KEYWORDS: Array<[RegExp, IntakeType]> = [
-  [/\b(laptops?|desktops?|monitors?|keyboards?|mouse|mice|hardware|servers?|equipment|materials?|supplies|devices?|phones?|headsets?)\b/i, "MATERIAL"],
+  [/\b(laptops?|desktops?|monitors?|keyboards?|mice?|mouses?|hardware|servers?|equipment|materials?|supplies|devices?|phones?|headsets?)\b/i, "MATERIAL"],
   [/\b(software|licen[cs]es?|subscriptions?|saas|trainings?|courses?|consulting|consultants?|services?|maintenance|support contracts?|agenc(?:y|ies))\b/i, "SERVICE"],
   [/\b(flights?|hotels?|trips?|travel|conferences?|offsites?|visits?|tickets?|reimburse)\b/i, "TRAVEL"],
 ];
 
 const MONTHS =
   "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec";
+
+const MONTH_INDEX: Record<string, number | undefined> = {
+  january: 0, february: 1, march: 2, april: 3, may: 4, june: 5, july: 6,
+  august: 7, september: 8, october: 9, november: 10, december: 11,
+  jan: 0, feb: 1, mar: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+const DEADLINE_RE = new RegExp(
+  String.raw`\b(?:by|before|until|on)\s+(?:(${MONTHS})\.?\s+(\d{1,2})(?!\d)(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?|(\d{1,2})(?!\d)(?:st|nd|rd|th)?\s+(${MONTHS})\.?(?:\s*,?\s*(\d{4}))?|(${MONTHS})\.?(?:\s*,?\s*(\d{4}))?)`,
+  "i",
+);
 
 function codeToCurrency(token: string): string {
   const t = token.toLowerCase();
@@ -108,14 +119,31 @@ function parseAmountAndCurrency(text: string): { amount: number | null; currency
   return { amount, currency, matched };
 }
 
-function parseDeadline(text: string): string | null {
-  const m = text.match(new RegExp(`\\b(?:by|before|until|on)\\s+(${MONTHS})\\.?\\s+(\\d{1,2})?`, "i"));
+function parseDeadline(text: string): { iso: string; raw: string } | null {
+  const m = text.match(DEADLINE_RE);
   if (!m) return null;
-  return m[0].trim();
+  const monthName = (m[1] || m[5] || m[7] || "").toLowerCase();
+  const monthIndex = MONTH_INDEX[monthName];
+  const dayToken = m[2] ?? m[4];
+  const day = dayToken ? parseInt(dayToken, 10) : 1;
+  if (monthIndex === undefined || day < 1 || day > 31) return null;
+  const yearToken = m[3] ?? m[6] ?? m[8];
+  let year: number;
+  if (yearToken) {
+    year = parseInt(yearToken, 10);
+  } else {
+    const now = new Date();
+    year = now.getFullYear();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (new Date(year, monthIndex, day).getTime() < todayMid.getTime()) year += 1;
+  }
+  const mm = String(monthIndex + 1).padStart(2, "0");
+  const dd = String(day).padStart(2, "0");
+  return { iso: `${year}-${mm}-${dd}`, raw: m[0].trim() };
 }
 
 function parseQuantity(text: string): number | null {
-  const m = text.match(/\b(\d+)\s+(?:units?|pcs?|pieces?|seats?|licenses?|licences?|tickets?|laptops?|desktops?|monitors?|headsets?|licenses?)\b/i);
+  const m = text.match(/\b(\d+)\s+(?:units?|pcs?|pieces?|seats?|licenses?|licences?|tickets?|laptops?|desktops?|monitors?|headsets?|licenses?|mice?|mouses?)\b/i);
   return m ? parseInt(m[1], 10) : null;
 }
 
@@ -158,8 +186,9 @@ export class MockIntakeService implements IntakeService {
     matched.push(...amountMatches);
     const quantity = parseQuantity(description);
     if (quantity !== null) matched.push(`${quantity} units`);
-    const deadline = parseDeadline(description);
-    if (deadline) matched.push(deadline);
+    const deadlineMatch = parseDeadline(description);
+    const deadline = deadlineMatch ? deadlineMatch.iso : null;
+    if (deadlineMatch) matched.push(deadlineMatch.raw);
     const travel = parseTravel(description);
 
     const firstSentence = description.split(/[.!?\n]/)[0].trim();

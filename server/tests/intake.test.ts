@@ -11,7 +11,12 @@ describe("MockIntakeService", () => {
     expect(r.amount).toBe(500000);
     expect(r.currency).toBe("INR");
     expect(r.quantity).toBe(10);
-    expect(r.deadline?.toLowerCase()).toContain("jan");
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const jan15 = new Date(now.getFullYear(), 0, 15);
+    const expectedYear = jan15.getTime() < todayMid.getTime() ? now.getFullYear() + 1 : now.getFullYear();
+    expect(r.deadline).toBe(`${expectedYear}-01-15`);
+    expect(r.matched).toContain("by Jan 15");
     expect(r.confidence).toBeGreaterThan(0.6);
   });
 
@@ -49,5 +54,61 @@ describe("MockIntakeService", () => {
     const r = await svc.parse("Training for 5 engineers, budget 50k");
     expect(r.amount).toBe(50000);
     expect(r.currency).toBe("INR");
+  });
+
+  it("parses the mouse sales sentence end to end", async () => {
+    const r = await svc.parse("i need 10000 worth of 20 mouses for thr sales department by Dec 25th.");
+    expect(r.type).toBe("MATERIAL");
+    expect(r.department).toBe("Sales");
+    expect(r.amount).toBe(10000);
+    expect(r.currency).toBe("INR");
+    expect(r.quantity).toBe(20);
+    expect(r.deadline).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(r.matched).toContain("by Dec 25th");
+  });
+
+  it("parses day-before-month deadlines with ordinals", async () => {
+    const r = await svc.parse("renew the contract by 25th Dec");
+    expect(r.deadline).toMatch(/^\d{4}-12-25$/);
+    expect(r.matched).toContain("by 25th Dec");
+  });
+
+  it("parses deadlines with an explicit year", async () => {
+    const r = await svc.parse("submit the report by Dec 25, 2027");
+    expect(r.deadline).toBe("2027-12-25");
+  });
+
+  it("parses full month names with ordinal days", async () => {
+    const r = await svc.parse("finish the audit before march 3rd");
+    expect(r.deadline).toMatch(/^\d{4}-03-03$/);
+  });
+
+  it("defaults to the first day of the month when no day is given", async () => {
+    const r = await svc.parse("plan the rollout by Dec");
+    expect(r.deadline).toMatch(/^\d{4}-12-01$/);
+  });
+
+  it("returns null for out-of-range months and days", async () => {
+    const a = await svc.parse("wrap it up by Jan 45");
+    const b = await svc.parse("wrap it up by Smarch 3");
+    expect(a.deadline).toBeNull();
+    expect(b.deadline).toBeNull();
+  });
+
+  it("rolls the year forward when the deadline date is already past", async () => {
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const back = new Date(todayMid);
+    back.setDate(back.getDate() - 10);
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ];
+    const r = await svc.parse(`renew the permit by ${monthNames[back.getMonth()]} ${back.getDate()}`);
+    const candidate = new Date(now.getFullYear(), back.getMonth(), back.getDate());
+    const expectedYear = candidate.getTime() < todayMid.getTime() ? now.getFullYear() + 1 : now.getFullYear();
+    const mm = String(back.getMonth() + 1).padStart(2, "0");
+    const dd = String(back.getDate()).padStart(2, "0");
+    expect(r.deadline).toBe(`${expectedYear}-${mm}-${dd}`);
   });
 });
