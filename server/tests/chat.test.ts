@@ -110,6 +110,31 @@ describe("POST /api/chat happy path", () => {
     expect(system).toContain("2026-12-20");
     expect(system).toContain("Engineering");
     expect(system).toContain("500000");
+    expect(system).toContain("[START_INTAKE]");
+  });
+
+  it("sends every active budget policy to the model without truncation", async () => {
+    vi.mocked(prisma.budgetPolicy.findMany).mockResolvedValue([
+      { department: "Engineering", category: null, monthlyLimitInr: 8000000 },
+      { department: "Finance", category: null, monthlyLimitInr: 1200000 },
+      { department: "HR", category: null, monthlyLimitInr: 1200000 },
+      { department: "Marketing", category: null, monthlyLimitInr: 1600000 },
+      { department: "Operations", category: null, monthlyLimitInr: 2500000 },
+      { department: "Sales", category: null, monthlyLimitInr: 2000000 },
+    ] as never);
+    const fetchMock = fetchOk("ok");
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await post({ messages: [{ role: "user", content: "hi" }] }, token("chat-policies"));
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(prisma.budgetPolicy.findMany)).toHaveBeenCalledWith(
+      expect.not.objectContaining({ take: expect.anything() })
+    );
+    const { payload } = lastFetchPayload(fetchMock);
+    const system = payload.messages[0].content;
+    expect(system).toContain("Sales");
+    expect(system).toContain("2000000");
   });
 
   it("includes pending approval count for approvers and admins", async () => {

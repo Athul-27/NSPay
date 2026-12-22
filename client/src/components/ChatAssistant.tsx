@@ -345,12 +345,12 @@ export function ChatAssistant() {
     beginIntake();
   }
 
-  async function runIntakeSend(text: string) {
+  async function runIntakeSend(text: string, skipUserMessage = false) {
     const combined = pending ? `${draftText} ${text}`.trim() : text;
     setPhase("parsing");
     setMessages((prev) => [
       ...prev.map((m) => (m.awaitingConfirm ? { ...m, stale: true } : m)),
-      { id: crypto.randomUUID(), role: "user", text },
+      ...(skipUserMessage ? [] : [{ id: crypto.randomUUID(), role: "user" as const, text }]),
     ]);
     try {
       const { result } = await intake(combined);
@@ -393,6 +393,9 @@ export function ChatAssistant() {
           ...prev,
           { id: crypto.randomUUID(), role: "bot", text: body || INTAKE_PROMPT },
         ]);
+        setPending(null);
+        setDraftText("");
+        await runIntakeSend(text, true);
       } else if (!body) {
         setMessages((prev) => [...prev, systemMessage(ASSISTANT_UNAVAILABLE)]);
       } else {

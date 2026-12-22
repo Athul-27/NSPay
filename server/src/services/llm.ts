@@ -78,6 +78,11 @@ export async function buildSystemPrompt(user: AuthUser): Promise<string> {
     "- Departments have monthly budget limits in INR. Requests projected above the limit are blocked; above 80% of the limit they receive a warning.",
     "- Amounts are normalized to INR (amountInr) with FX conversion for foreign currencies.",
     "",
+    "Handling new requests:",
+    "- When the user asks to create, file, raise, or submit a purchase or travel request, or provides request details such as item, quantity, amount, department, or deadline, reply with at most one short confirming sentence followed by the marker [START_INTAKE] on its own line.",
+    "- The UI switches to a structured capture form on that marker and parses the user's message into a draft card automatically, so never build markdown tables of request fields and never ask field-by-field confirmation questions for new requests.",
+    "- For questions about existing requests, budgets, approvals, or receipts, answer normally from the context below.",
+    "",
     `Current user: ${user.name} (role: ${user.role}).`,
   ];
 
@@ -103,7 +108,6 @@ export async function buildSystemPrompt(user: AuthUser): Promise<string> {
     const policies = await prisma.budgetPolicy.findMany({
       where: { isActive: true },
       orderBy: { department: "asc" },
-      take: 5,
       select: { department: true, category: true, monthlyLimitInr: true },
     });
     if (policies.length > 0) {
