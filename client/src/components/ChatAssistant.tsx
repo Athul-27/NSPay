@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ApiError,
@@ -46,6 +46,42 @@ const ASSISTANT_RATE_LIMITED =
 
 function systemMessage(text: string): ChatMessage {
   return { id: crypto.randomUUID(), role: "bot", tone: "system", text };
+}
+
+const CHAT_SIZE_KEY = "pf-chat-size";
+const CHAT_DEFAULT_WIDTH = 360;
+const CHAT_DEFAULT_HEIGHT = 560;
+const CHAT_MIN_WIDTH = 300;
+const CHAT_MIN_HEIGHT = 380;
+
+interface ChatSize {
+  width: number;
+  height: number;
+}
+
+function clampChatSize(width: number, height: number): ChatSize {
+  const minWidth = Math.min(CHAT_MIN_WIDTH, window.innerWidth - 32);
+  const minHeight = Math.min(CHAT_MIN_HEIGHT, window.innerHeight - 104);
+  const maxWidth = Math.max(minWidth, window.innerWidth - 32);
+  const maxHeight = Math.max(minHeight, window.innerHeight - 104);
+  return {
+    width: Math.round(Math.min(Math.max(width, minWidth), maxWidth)),
+    height: Math.round(Math.min(Math.max(height, minHeight), maxHeight)),
+  };
+}
+
+function loadChatSize(): ChatSize {
+  try {
+    const raw = localStorage.getItem(CHAT_SIZE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { width?: unknown; height?: unknown };
+      if (typeof parsed.width === "number" && typeof parsed.height === "number") {
+        return clampChatSize(parsed.width, parsed.height);
+      }
+    }
+  } catch {
+  }
+  return clampChatSize(CHAT_DEFAULT_WIDTH, CHAT_DEFAULT_HEIGHT);
 }
 
 function chatErrorMessage(err: unknown): string {
@@ -134,6 +170,7 @@ export function ChatAssistant() {
   const baseInputRef = useRef("");
   const finalTranscriptRef = useRef("");
   const [isListening, setIsListening] = useState(false);
+  const [chatSize, setChatSize] = useState<ChatSize>(() => loadChatSize());
   const speechSupported = getSpeechRecognitionCtor() !== undefined;
   const firstName = user?.name.trim().split(/\s+/)[0] || "there";
   const inputDisabled =
@@ -157,6 +194,46 @@ export function ChatAssistant() {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, phase, open]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_SIZE_KEY, JSON.stringify(chatSize));
+    } catch {
+    }
+  }, [chatSize]);
+
+  useEffect(() => {
+    function handleWindowResize() {
+      setChatSize((prev) => clampChatSize(prev.width, prev.height));
+    }
+    window.addEventListener("resize", handleWindowResize);
+    return () => window.removeEventListener("resize", handleWindowResize);
+  }, []);
+
+  function startResize(event: ReactPointerEvent<HTMLElement>, axis: "x" | "y" | "xy") {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startWidth = chatSize.width;
+    const startHeight = chatSize.height;
+    document.body.style.userSelect = "none";
+    function handleMove(ev: globalThis.PointerEvent) {
+      const width =
+        axis === "y" ? startWidth : startWidth + (startX - ev.clientX);
+      const height =
+        axis === "x" ? startHeight : startHeight + (startY - ev.clientY);
+      setChatSize(clampChatSize(Math.round(width), Math.round(height)));
+    }
+    function handleUp() {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+      document.body.style.userSelect = "";
+    }
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+  }
 
   useEffect(() => {
     return () => {
@@ -554,8 +631,33 @@ export function ChatAssistant() {
         <aside
           role="dialog"
           aria-label="NSPay assistant"
-          className="animate-fade-up fixed bottom-5 right-4 z-50 flex h-[min(560px,calc(100dvh-6.5rem))] w-[calc(100vw-2rem)] max-w-[360px] flex-col overflow-hidden rounded-card border border-border bg-surface shadow-modal sm:right-6"
+          style={{ width: chatSize.width, height: chatSize.height }}
+          className="animate-fade-up fixed bottom-5 right-4 z-50 flex flex-col overflow-hidden rounded-card border border-border bg-surface shadow-modal sm:right-6"
         >
+          <div
+            aria-hidden="true"
+            onPointerDown={(e) => startResize(e, "y")}
+            style={{ touchAction: "none" }}
+            className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-ns-resize transition-colors hover:bg-accent/40"
+          />
+          <div
+            aria-hidden="true"
+            onPointerDown={(e) => startResize(e, "x")}
+            style={{ touchAction: "none" }}
+            className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize transition-colors hover:bg-accent/40"
+          />
+          <div
+            aria-hidden="true"
+            onPointerDown={(e) => startResize(e, "xy")}
+            style={{ touchAction: "none" }}
+            className="absolute left-0 top-0 z-20 flex h-4 w-4 cursor-nwse-resize items-center justify-center text-ink-faint/60 transition-colors hover:text-accent"
+          >
+            <svg className="h-2.5 w-2.5" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+              <circle cx="2" cy="8" r="1.1" />
+              <circle cx="5" cy="5" r="1.1" />
+              <circle cx="8" cy="2" r="1.1" />
+            </svg>
+          </div>
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-accent to-accent-strong text-white shadow-control">
