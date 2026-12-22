@@ -25,9 +25,9 @@
 Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, notifications, intake, travel → reimbursement → approver decision, rollup, Decimal→number serialization.
 
 ### Remaining work (phased roadmap, 20 items)
-- **Phase 1 (quick wins, frontend only):** visual timeline, voice input, search & sort, saved views, mobile polish, dark mode toggle.
-- **Phase 2 (audit & trust):** audit trail, override reasons, comment threads, SLA deadlines, bulk approve, refresh tokens.
-- **Phase 3 (data & integrations):** live FX rates, policy history, two-person rule.
+- **Phase 1 (quick wins, frontend only):** ✅ DONE — visual timeline, voice input, search & sort, saved views, mobile polish, dark mode toggle.
+- **Phase 2 (audit & trust):** ✅ DONE — audit trail, override reasons, comment threads, SLA deadlines + reminders, bulk approve, refresh tokens.
+- **Phase 3 (data & integrations):** ✅ DONE — live FX sync (open.er-api.com, manual-sticky rows), policy version history + diff view, two-person quorum approval.
 - **Phase 4 (hard / AI & forms):** receipt OCR, anomaly detection, dynamic form fields.
 - **Phase 5 (verification):** Playwright E2E tests.
 
