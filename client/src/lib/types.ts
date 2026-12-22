@@ -171,6 +171,13 @@ export interface Notification {
   createdAt: string;
 }
 
+export type ChatApiRole = "user" | "assistant";
+
+export interface ChatApiMessage {
+  role: ChatApiRole;
+  content: string;
+}
+
 export interface IntakeResult {
   type: RequestType;
   title: string;

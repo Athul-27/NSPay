@@ -17,6 +17,7 @@ import exportRoutes from "./routes/exports.js";
 import adminRoutes from "./routes/admin.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import projectRoutes from "./routes/projects.js";
+import chatRoutes from "./routes/chat.js";
 import { runSlaReminders, slaRemindersEnabled, SLA_REMINDER_INTERVAL_MS } from "./services/sla.js";
 import { syncFxRates, fxSyncEnabled, FX_SYNC_INTERVAL_MS } from "./services/fxSync.js";
 
@@ -43,6 +44,7 @@ app.use("/api/export", exportRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/projects", projectRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

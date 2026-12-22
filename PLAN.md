@@ -30,6 +30,7 @@ Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, n
 - **Phase 3 (data & integrations):** ✅ DONE — live FX sync (open.er-api.com, manual-sticky rows), policy version history + diff view, two-person quorum approval.
 - **Phase 4 (hard / AI & forms):** ✅ DONE — receipt OCR (tesseract.js, parse + apply), anomaly detection (outlier/velocity/high-value/duplicate-pattern warnings), dynamic form fields on templates + requests.
 - **Phase 5 (verification):** ✅ DONE — Playwright E2E suite (20 tests: auth, requests, approvals, ux, reimbursements), two consecutive green runs.
+- **Phase 6 (AI assistant):** ✅ DONE — hybrid LLM chat assistant: server-side proxy to hosted Qwen (OpenAI-compatible, key in gitignored server/.env only), /api/chat with per-user rate limit + context-aware system prompt, ChatAssistant free-form mode with structured intake handoff and graceful fallback. 353 server tests pass. Pending: user pastes LLM_API_KEY into server/.env for the live happy-path smoke.
 
 ---
 

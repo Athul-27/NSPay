@@ -3,6 +3,7 @@ import type {
   AnomalyWarning,
   ApprovalTemplate,
   BudgetPolicy,
+  ChatApiMessage,
   DuplicatePair,
   DuplicateRequestWarning,
   DuplicateWarning,
@@ -103,7 +104,7 @@ function refreshSession(): Promise<boolean> {
 
 async function fetchWithAuth(
   path: string,
-  init: { method?: string; body?: unknown; form?: FormData } = {}
+  init: { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal } = {}
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   const token = getToken();
@@ -114,6 +115,7 @@ async function fetchWithAuth(
       method: init.method ?? (init.form || init.body !== undefined ? "POST" : "GET"),
       headers: init.form ? headers : { ...headers, "Content-Type": "application/json" },
       body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
+      signal: init.signal,
     });
   } catch {
     throw new ApiError(0, "Network error - is the API server running on port 4000?");
@@ -133,7 +135,7 @@ async function parseResponse<T>(res: Response): Promise<T> {
 
 async function request<T>(
   path: string,
-  init: { method?: string; body?: unknown; form?: FormData } = {},
+  init: { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal } = {},
   retried = false
 ): Promise<T> {
   const res = await fetchWithAuth(path, init);
@@ -430,6 +432,27 @@ export function addComment(id: string, body: string): Promise<{ comment: Request
 
 export function intake(description: string): Promise<{ result: IntakeResult }> {
   return request<{ result: IntakeResult }>("/api/intake", { body: { description } });
+}
+
+export async function chatWithAssistant(
+  messages: ChatApiMessage[],
+  timeoutMs = 30000
+): Promise<string> {
+  const payload = messages.slice(-20).map((m) => ({
+    role: m.role,
+    content: m.content.slice(0, 4000),
+  }));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const data = await request<{ reply?: string }>("/api/chat", {
+      body: { messages: payload },
+      signal: controller.signal,
+    });
+    return typeof data?.reply === "string" ? data.reply : "";
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface CreateTravelInput extends CreateRequestInput {

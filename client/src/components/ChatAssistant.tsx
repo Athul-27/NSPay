@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createRequest, errorMessage, formatMoney, intake } from "../lib/api";
-import type { IntakeResult } from "../lib/types";
+import {
+  ApiError,
+  chatWithAssistant,
+  createRequest,
+  errorMessage,
+  formatMoney,
+  intake,
+} from "../lib/api";
+import type { ChatApiMessage, IntakeResult } from "../lib/types";
 import { Badge, Button, ErrorBanner, Input, Spinner } from "./ui";
 import { useToast } from "./Toast";
 import { useAuth } from "../context/AuthContext";
 
-type Phase = "idle" | "parsing" | "confirming" | "submitting";
+type Phase = "idle" | "parsing" | "thinking" | "confirming" | "submitting";
+type Mode = "chat" | "intake";
 
 interface ChatMessage {
   id: string;
@@ -14,7 +22,7 @@ interface ChatMessage {
   text?: string;
   card?: IntakeResult;
   stale?: boolean;
-  tone?: "error" | "success";
+  tone?: "error" | "success" | "system";
   requestId?: string;
   requestTitle?: string;
   awaitingConfirm?: boolean;
@@ -25,6 +33,35 @@ const SUGGESTIONS = [
   "12 seats of design software subscription for 240 EUR",
   "Consulting retainer for Marketing, ₹4,00,000",
 ];
+
+const INTAKE_MARKER_RE = /\[START_INTAKE\]/i;
+const FILE_REQUEST_RE =
+  /\b(file|raise|submit|create|start|place|make|begin)\s+(?:a|an|the|my|new|another|one)?\s*(?:purchase\s+|procurement\s+|buying\s+)?(?:request|requisition|order|procurement|po)\b/i;
+const INTAKE_PROMPT =
+  "Sure — describe what you need (what to request, quantity, budget, and deadline) and I'll draft the request for your review.";
+const ASSISTANT_UNAVAILABLE =
+  "The AI assistant is unavailable right now — you can still file a request with the File a request button, or retry.";
+const ASSISTANT_RATE_LIMITED =
+  "You're sending messages too quickly — wait a moment, then try again.";
+
+function systemMessage(text: string): ChatMessage {
+  return { id: crypto.randomUUID(), role: "bot", tone: "system", text };
+}
+
+function chatErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.status === 429) return ASSISTANT_RATE_LIMITED;
+  return ASSISTANT_UNAVAILABLE;
+}
+
+function toApiHistory(list: ChatMessage[]): ChatApiMessage[] {
+  const relevant = list.filter(
+    (m) => m.text && !m.card && !m.requestId && !m.awaitingConfirm && !m.tone
+  );
+  return relevant.slice(-10).map((m) => {
+    const role: ChatApiMessage["role"] = m.role === "user" ? "user" : "assistant";
+    return { role, content: (m.text ?? "").slice(0, 4000) };
+  });
+}
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -90,6 +127,7 @@ export function ChatAssistant() {
   const [draftText, setDraftText] = useState("");
   const [pending, setPending] = useState<IntakeResult | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
+  const [mode, setMode] = useState<Mode>("chat");
 
   const listRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -98,7 +136,8 @@ export function ChatAssistant() {
   const [isListening, setIsListening] = useState(false);
   const speechSupported = getSpeechRecognitionCtor() !== undefined;
   const firstName = user?.name.trim().split(/\s+/)[0] || "there";
-  const inputDisabled = phase === "parsing" || phase === "submitting";
+  const inputDisabled =
+    phase === "parsing" || phase === "submitting" || phase === "thinking";
 
   useEffect(() => {
     if (!open) return;
@@ -198,11 +237,39 @@ export function ChatAssistant() {
     }
   }
 
-  async function handleSend(raw?: string) {
+  async function handleSend(raw?: string, forceIntake = false) {
     const text = (raw ?? input).trim();
-    if (!text || phase === "parsing" || phase === "submitting") return;
-    const combined = pending ? `${draftText} ${text}`.trim() : text;
+    if (!text || phase === "parsing" || phase === "submitting" || phase === "thinking") return;
     if (raw === undefined) setInput("");
+    if (forceIntake || mode === "intake") {
+      await runIntakeSend(text);
+      return;
+    }
+    if (FILE_REQUEST_RE.test(text)) {
+      beginIntake(text);
+      return;
+    }
+    await runChatSend(text);
+  }
+
+  function beginIntake(userText?: string) {
+    setMode("intake");
+    setMessages((prev) => [
+      ...prev,
+      ...(userText
+        ? [{ id: crypto.randomUUID(), role: "user" as const, text: userText }]
+        : []),
+      { id: crypto.randomUUID(), role: "bot", text: INTAKE_PROMPT },
+    ]);
+  }
+
+  function handleFileRequest() {
+    if (phase !== "idle") return;
+    beginIntake();
+  }
+
+  async function runIntakeSend(text: string) {
+    const combined = pending ? `${draftText} ${text}`.trim() : text;
     setPhase("parsing");
     setMessages((prev) => [
       ...prev.map((m) => (m.awaitingConfirm ? { ...m, stale: true } : m)),
@@ -228,6 +295,35 @@ export function ChatAssistant() {
           text: `${errorMessage(e)} Try rephrasing.`,
         },
       ]);
+    }
+  }
+
+  async function runChatSend(text: string) {
+    const history = toApiHistory([
+      ...messages,
+      { id: crypto.randomUUID(), role: "user", text },
+    ]);
+    setPhase("thinking");
+    setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "user", text }]);
+    try {
+      const reply = await chatWithAssistant(history);
+      const hasMarker = INTAKE_MARKER_RE.test(reply);
+      const body = reply.replace(/\[START_INTAKE\]/gi, "").trim();
+      setPhase("idle");
+      if (hasMarker) {
+        setMode("intake");
+        setMessages((prev) => [
+          ...prev,
+          { id: crypto.randomUUID(), role: "bot", text: body || INTAKE_PROMPT },
+        ]);
+      } else if (!body) {
+        setMessages((prev) => [...prev, systemMessage(ASSISTANT_UNAVAILABLE)]);
+      } else {
+        setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "bot", text: body }]);
+      }
+    } catch (e) {
+      setPhase("idle");
+      setMessages((prev) => [...prev, systemMessage(chatErrorMessage(e))]);
     }
   }
 
@@ -276,6 +372,7 @@ export function ChatAssistant() {
       setPending(null);
       setDraftText("");
       setPhase("idle");
+      setMode("chat");
       setMessages([
         greetingMessage(firstName),
         {
@@ -306,6 +403,7 @@ export function ChatAssistant() {
     setPending(null);
     setDraftText("");
     setPhase("idle");
+    setMode("chat");
     setMessages((prev) => [
       ...prev.map((x) => (x.id === m.id || x.awaitingConfirm ? { ...x, stale: true } : x)),
       { id: crypto.randomUUID(), role: "bot", text: "Draft discarded. What else do you need?" },
@@ -556,6 +654,16 @@ export function ChatAssistant() {
               if (m.card) {
                 return <div key={m.id}>{renderCardMessage(m)}</div>;
               }
+              if (m.tone === "system") {
+                return (
+                  <div
+                    key={m.id}
+                    className="mx-auto w-fit max-w-[92%] rounded-2xl border border-info/20 bg-info-soft px-3.5 py-2 text-center text-xs leading-relaxed text-info-strong"
+                  >
+                    {m.text}
+                  </div>
+                );
+              }
               if (m.tone === "error") {
                 return <ErrorBanner key={m.id} message={m.text ?? ""} />;
               }
@@ -590,6 +698,16 @@ export function ChatAssistant() {
                 <span>Analyzing…</span>
               </div>
             )}
+            {phase === "thinking" && (
+              <div
+                aria-label="Assistant is typing"
+                className="mr-auto flex w-fit items-center gap-1 rounded-2xl rounded-bl-sm border border-border bg-surface-sunken px-4 py-3"
+              >
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-faint [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-faint [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-faint" />
+              </div>
+            )}
             {showSuggestions && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {SUGGESTIONS.map((s) => (
@@ -598,7 +716,7 @@ export function ChatAssistant() {
                     type="button"
                     variant="secondary"
                     className="px-2.5! py-1.5! text-xs!"
-                    onClick={() => void handleSend(s)}
+                    onClick={() => void handleSend(s, true)}
                   >
                     {s}
                   </Button>
@@ -607,6 +725,15 @@ export function ChatAssistant() {
             )}
           </div>
           <div className="border-t border-border p-3">
+            <Button
+              type="button"
+              variant="secondary"
+              className="mb-2 w-full px-2.5! py-1.5! text-xs!"
+              disabled={phase !== "idle"}
+              onClick={handleFileRequest}
+            >
+              File a request
+            </Button>
             <div className="flex items-center gap-2">
               <Input
                 value={input}
