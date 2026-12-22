@@ -17,7 +17,7 @@ monthly project spend in INR. 🚀
 [![Tailwind v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
 
-[![Tests](https://img.shields.io/badge/unit_tests-152_passing-22c55e?style=flat-square)](#-running-tests)
+[![Tests](https://img.shields.io/badge/unit_tests-353_passing-22c55e?style=flat-square)](#-running-tests)
 [![Status](https://img.shields.io/badge/status-demo_ready-b91c1c?style=flat-square)](#-the-60-second-demo)
 [![AI](https://img.shields.io/badge/AI_intake-LLM_swappable-a855f7?style=flat-square)](#-notes--future-proofing)
 [![Currencies](https://img.shields.io/badge/currencies-9_to_INR-f59e0b?style=flat-square)](#-features)
@@ -92,7 +92,7 @@ travel requests to the Travel page.
 | 🗄️ Data | **PostgreSQL 18** · **Prisma 6** |
 | 🔐 Auth | JWT (12h) · bcryptjs · role guards (REQUESTER / APPROVER / ADMIN) |
 | 📤 Reports | ExcelJS · PDFKit |
-| 🧪 Tests | Vitest — **152 unit tests** |
+| 🧪 Tests | Vitest — **353 unit tests** |
 
 ---
 
@@ -254,7 +254,8 @@ Hackathon/
 │   │   │                      # duplicate · export · notifications · status · report
 │   │   ├── middleware/        # JWT auth · zod validation · error handler
 │   │   └── lib/               # prisma · rates · uploads · serialize · errors · paths
-│   ├── tests/                 # 🧪 Vitest (152)
+│   ├── tests/                 # 🧪 Vitest (353)
+│   ├── scripts/               # curated [Demo] dataset seeder (npm run seed:demo)
 │   └── uploads/               # 🧾 receipt files (private - authenticated download only)
 └── client/
     └── src/
@@ -271,7 +272,7 @@ Hackathon/
 ## 🧪 Running Tests
 
 ```bash
-cd server && npx vitest run        # ✅ 152 passing
+cd server && npx vitest run        # ✅ 353 passing
 cd client && npm run build         # production build (tsc + vite)
 ```
 
