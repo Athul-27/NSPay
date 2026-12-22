@@ -7,6 +7,8 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { templateOverlapWarnings } from "../services/approval.js";
 import { recordAudit } from "../services/audit.js";
+import { recordPolicyVersion, snapshotBudgetPolicy, snapshotTemplate } from "../services/policyVersions.js";
+import { syncFxRates } from "../services/fxSync.js";
 
 const router = Router();
 router.use(requireAuth, requireRole("ADMIN"));
@@ -77,6 +79,7 @@ const templateSchema = z
       approverIds: z.array(z.string().min(1)).min(1).max(10),
       minAmountInr: z.number().positive().optional(),
       maxAmountInr: z.number().positive().optional(),
+      quorum: z.union([z.literal(1), z.literal(2)]).optional(),
     }),
   })
   .refine(
@@ -96,6 +99,7 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         approverIds: string[];
         minAmountInr?: number;
         maxAmountInr?: number;
+        quorum?: 1 | 2;
       };
     };
     const template = await prisma.approvalTemplate.create({
@@ -104,12 +108,21 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         requestType: body.requestType as "MATERIAL",
         minAmountInr: body.minAmountInr ?? null,
         maxAmountInr: body.maxAmountInr ?? null,
+        quorum: body.quorum ?? 1,
         steps: {
           create: body.approverIds.map((approverId, i) => ({ approverId, stepOrder: i + 1 })),
         },
       },
-      include: { steps: { include: { approver: { select: { id: true, name: true } } } } },
+      include: {
+        steps: { orderBy: { stepOrder: "asc" }, include: { approver: { select: { id: true, name: true } } } },
+      },
     });
+    await recordPolicyVersion(
+      "ApprovalTemplate",
+      template.id,
+      snapshotTemplate(template),
+      req.user?.id ?? null
+    );
     const siblings = await prisma.approvalTemplate.findMany({
       where: { requestType: template.requestType, isActive: true },
     });
@@ -127,6 +140,7 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
       name: template.name,
       requestType: template.requestType,
       isActive: template.isActive,
+      quorum: template.quorum,
       minAmountInr: template.minAmountInr === null ? null : Number(template.minAmountInr),
       maxAmountInr: template.maxAmountInr === null ? null : Number(template.maxAmountInr),
       approverIds: body.approverIds,
@@ -139,22 +153,51 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
 
 router.patch("/templates/:id", async (req, res, next) => {
   try {
-    const { isActive } = req.body as { isActive?: boolean };
-    if (typeof isActive !== "boolean") throw new AppError(422, "isActive (boolean) required");
+    const { isActive, quorum } = req.body as { isActive?: unknown; quorum?: unknown };
+    if (isActive === undefined && quorum === undefined) {
+      throw new AppError(422, "isActive (boolean) required");
+    }
+    if (isActive !== undefined && typeof isActive !== "boolean") {
+      throw new AppError(422, "isActive (boolean) required");
+    }
+    if (quorum !== undefined && quorum !== 1 && quorum !== 2) {
+      throw new AppError(422, "quorum must be 1 or 2");
+    }
     const existing = await prisma.approvalTemplate.findUnique({
       where: { id: req.params.id },
-      select: { id: true, name: true, requestType: true, isActive: true },
+      select: { id: true, name: true, requestType: true, isActive: true, quorum: true },
     });
     const template = await prisma.approvalTemplate.update({
       where: { id: req.params.id },
-      data: { isActive },
+      data: {
+        ...(isActive !== undefined ? { isActive } : {}),
+        ...(quorum !== undefined ? { quorum } : {}),
+      },
+      include: {
+        steps: {
+          orderBy: { stepOrder: "asc" },
+          include: { approver: { select: { id: true, name: true, email: true } } },
+        },
+      },
     });
+    await recordPolicyVersion(
+      "ApprovalTemplate",
+      template.id,
+      snapshotTemplate(template),
+      req.user?.id ?? null
+    );
     if (existing) {
       await recordAudit(req.user!, "admin.template.updated", "ApprovalTemplate", template.id, {
         name: template.name,
         requestType: template.requestType,
-        before: { isActive: existing.isActive },
-        after: { isActive: template.isActive },
+        before: {
+          isActive: existing.isActive,
+          ...(quorum !== undefined ? { quorum: existing.quorum } : {}),
+        },
+        after: {
+          isActive: template.isActive,
+          ...(quorum !== undefined ? { quorum: template.quorum } : {}),
+        },
       });
     }
     const siblings = await prisma.approvalTemplate.findMany({
@@ -203,6 +246,12 @@ router.post("/policies", validate(policySchema), async (req, res, next) => {
         monthlyLimitInr: body.monthlyLimitInr,
       },
     });
+    await recordPolicyVersion(
+      "BudgetPolicy",
+      policy.id,
+      snapshotBudgetPolicy(policy),
+      req.user?.id ?? null
+    );
     await recordAudit(req.user!, "admin.budget_policy.created", "BudgetPolicy", policy.id, {
       department: policy.department,
       category: policy.category,
@@ -228,6 +277,40 @@ router.delete("/policies/:id", async (req, res, next) => {
       });
     }
     res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/policy-versions", async (req, res, next) => {
+  try {
+    const entityType = req.query.entityType;
+    const entityId = req.query.entityId;
+    if (
+      (entityType !== "ApprovalTemplate" && entityType !== "BudgetPolicy") ||
+      typeof entityId !== "string" ||
+      entityId.trim() === ""
+    ) {
+      throw new AppError(
+        400,
+        "entityType (ApprovalTemplate|BudgetPolicy) and entityId are required"
+      );
+    }
+    const versions = await prisma.policyVersion.findMany({
+      where: { entityType: entityType as "ApprovalTemplate" | "BudgetPolicy", entityId },
+      include: { changedBy: { select: { id: true, name: true, email: true } } },
+      orderBy: { changedAt: "desc" },
+    });
+    res.json({
+      versions: versions.map((v) => ({
+        id: v.id,
+        entityType: v.entityType,
+        entityId: v.entityId,
+        snapshot: v.snapshot,
+        changedAt: v.changedAt,
+        changedBy: v.changedBy ?? null,
+      })),
+    });
   } catch (e) {
     next(e);
   }
@@ -313,8 +396,19 @@ router.get("/rates", async (_req, res, next) => {
         currency: r.currency,
         rateToInr: Number(r.rateToInr),
         updatedAt: r.updatedAt,
+        lastSyncedAt: r.lastSyncedAt,
+        source: r.source,
       })),
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/rates/sync", async (_req, res, next) => {
+  try {
+    const result = await syncFxRates();
+    res.json(result);
   } catch (e) {
     next(e);
   }
@@ -330,8 +424,8 @@ router.put("/rates/:currency", validate(rateSchema), async (req, res, next) => {
     const currency = String(req.params.currency).toUpperCase();
     const rate = await prisma.rate.upsert({
       where: { currency },
-      update: { rateToInr: body.rateToInr },
-      create: { currency, rateToInr: body.rateToInr },
+      update: { rateToInr: body.rateToInr, source: "manual", lastSyncedAt: null },
+      create: { currency, rateToInr: body.rateToInr, source: "manual", lastSyncedAt: null },
     });
     invalidateRateCache();
     res.json({
@@ -339,6 +433,8 @@ router.put("/rates/:currency", validate(rateSchema), async (req, res, next) => {
         currency: rate.currency,
         rateToInr: Number(rate.rateToInr),
         updatedAt: rate.updatedAt,
+        lastSyncedAt: rate.lastSyncedAt,
+        source: rate.source,
       },
     });
   } catch (e) {

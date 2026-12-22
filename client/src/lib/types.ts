@@ -29,6 +29,16 @@ export interface ApproverRef {
   name: string;
 }
 
+export interface StepDecision {
+  id: string | null;
+  stepId: string | null;
+  approverId: string | null;
+  approverName: string | null;
+  decision: string;
+  comment: string | null;
+  decidedAt: string | null;
+}
+
 export interface ApprovalStep {
   id: string;
   stepOrder: number;
@@ -37,6 +47,9 @@ export interface ApprovalStep {
   decidedAt: string | null;
   dueAt?: string | null;
   overdue?: boolean;
+  quorum?: number;
+  approvalsCount?: number;
+  decisions?: StepDecision[];
   approver: ApproverRef;
   template: { id: string; name: string } | null;
 }
@@ -157,6 +170,7 @@ export interface ApprovalTemplate {
   name: string;
   requestType: RequestType;
   isActive: boolean;
+  quorum?: number;
   minAmountInr: number | null;
   maxAmountInr: number | null;
   createdAt: string;
@@ -169,6 +183,17 @@ export interface BudgetPolicy {
   category: RequestType | null;
   monthlyLimitInr: number;
   isActive: boolean;
+}
+
+export type PolicyEntityType = "ApprovalTemplate" | "BudgetPolicy";
+
+export interface PolicyVersion {
+  id: string;
+  entityType: PolicyEntityType;
+  entityId: string;
+  snapshot: Record<string, unknown>;
+  changedAt: string;
+  changedBy: { id: string; name: string; email: string } | null;
 }
 
 export interface ListParams {
@@ -192,6 +217,8 @@ export interface RateEntry {
   currency: string;
   rateToInr: number;
   updatedAt: string;
+  lastSyncedAt: string | null;
+  source: "manual" | "api" | null;
 }
 
 export interface DuplicateRequestWarning {

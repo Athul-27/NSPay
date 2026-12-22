@@ -12,6 +12,7 @@ import { maskRequestPassport, maskRequestsPassport, stripFilePaths } from "../li
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
+import { enrichApprovalSteps } from "../services/approval.js";
 import {
   cancelRequest,
   createAndSubmitRequest,
@@ -205,7 +206,11 @@ router.get("/:id", async (req, res, next) => {
           orderBy: { stepOrder: "asc" },
           include: {
             approver: { select: { id: true, name: true } },
-            template: { select: { id: true, name: true } },
+            template: { select: { id: true, name: true, quorum: true } },
+            decisions: {
+              orderBy: { decidedAt: "asc" },
+              include: { approver: { select: { id: true, name: true } } },
+            },
           },
         },
         travelRequest: { include: { reimbursements: { include: { receipts: true } } } },
@@ -218,7 +223,14 @@ router.get("/:id", async (req, res, next) => {
     if (!isOwner && !isStepApprover && req.user!.role === "REQUESTER") {
       throw new AppError(403, "Access denied");
     }
-    res.json({ request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))) });
+    const approvalSteps = enrichApprovalSteps(
+      request.approvalSteps as unknown as Array<Record<string, unknown>>
+    );
+    res.json({
+      request: stripFilePaths(
+        normalize(maskRequestPassport({ ...request, approvalSteps }, req.user!))
+      ),
+    });
   } catch (e) {
     next(e);
   }

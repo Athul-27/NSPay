@@ -73,7 +73,11 @@ const REQUEST_INCLUDE = {
     orderBy: { stepOrder: "asc" as const },
     include: {
       approver: { select: { id: true, name: true } },
-      template: { select: { id: true, name: true } },
+      template: { select: { id: true, name: true, quorum: true } },
+      decisions: {
+        orderBy: { decidedAt: "asc" as const },
+        include: { approver: { select: { id: true, name: true } } },
+      },
     },
   },
   travelRequest: { include: { reimbursements: { include: { receipts: true } } } },
@@ -744,6 +748,51 @@ export async function transitionRequestStatus(
   return updated;
 }
 
+async function advanceAfterApproval(
+  tx: Prisma.TransactionClient,
+  requestId: string,
+  decidedStepId: string
+): Promise<
+  | { outcome: "APPROVED" }
+  | {
+      outcome: "PENDING";
+      nextStep:
+        | { id: string; approverId: string; stepOrder: number; dueAt: Date | null }
+        | null;
+    }
+> {
+  const freshSteps = await tx.approvalStep.findMany({
+    where: { requestId },
+    orderBy: { stepOrder: "asc" },
+  });
+  const remaining = freshSteps.filter(
+    (s) => s.status === "PENDING" && s.id !== decidedStepId
+  );
+  if (remaining.length === 0) {
+    await tx.purchaseRequest.update({
+      where: { id: requestId },
+      data: { status: "APPROVED" },
+    });
+    return { outcome: "APPROVED" };
+  }
+  const nextStep = currentStep(remaining);
+  if (nextStep) {
+    const dueAt = slaDueAt();
+    await tx.approvalStep.update({ where: { id: nextStep.id }, data: { dueAt } });
+    return { outcome: "PENDING", nextStep: { ...nextStep, dueAt } };
+  }
+  return { outcome: "PENDING", nextStep: null };
+}
+
+async function stepQuorum(templateId: string | null | undefined): Promise<number> {
+  if (!templateId) return 1;
+  const template = await prisma.approvalTemplate.findUnique({
+    where: { id: templateId },
+    select: { quorum: true },
+  });
+  return template?.quorum === 2 ? 2 : 1;
+}
+
 export async function decideRequest(
   requestId: string,
   user: AuthUser,
@@ -766,8 +815,63 @@ export async function decideRequest(
   if (step.approverId !== user.id && user.role !== "ADMIN") {
     throw new AppError(403, "You are not the current approver for this step");
   }
+  const quorum = await stepQuorum(step.templateId);
 
   const outcome = await prisma.$transaction(async (tx) => {
+    if (quorum === 2) {
+      const existing = await tx.stepDecision.findFirst({
+        where: { stepId: step.id, approverId: user.id },
+      });
+      if (existing) {
+        throw new AppError(409, "You have already decided on this step");
+      }
+      await tx.stepDecision.create({
+        data: {
+          stepId: step.id,
+          approverId: user.id,
+          decision,
+          comment: comment ?? null,
+          decidedAt: new Date(),
+        },
+      });
+
+      if (decision === "REJECTED") {
+        const guarded = await tx.approvalStep.updateMany({
+          where: { id: step.id, status: "PENDING" },
+          data: { status: decision, comment: comment ?? null, decidedAt: new Date() },
+        });
+        if (guarded.count === 0) {
+          throw new AppError(409, "Approval step already decided - refresh and try again");
+        }
+        await tx.approvalStep.updateMany({
+          where: { requestId, status: "PENDING" },
+          data: { status: "SKIPPED" },
+        });
+        await tx.purchaseRequest.update({
+          where: { id: requestId },
+          data: { status: "REJECTED" },
+        });
+        return { outcome: "REJECTED" as const };
+      }
+
+      const approvals = await tx.stepDecision.findMany({
+        where: { stepId: step.id, decision: "APPROVED" },
+      });
+      const approvalsCount = new Set(approvals.map((d) => d.approverId)).size;
+      if (approvalsCount < quorum) {
+        return { outcome: "QUORUM_PENDING" as const, approvalsCount };
+      }
+
+      const guarded = await tx.approvalStep.updateMany({
+        where: { id: step.id, status: "PENDING" },
+        data: { status: decision, comment: comment ?? null, decidedAt: new Date() },
+      });
+      if (guarded.count === 0) {
+        throw new AppError(409, "Approval step already decided - refresh and try again");
+      }
+      return advanceAfterApproval(tx, requestId, step.id);
+    }
+
     const guarded = await tx.approvalStep.updateMany({
       where: { id: step.id, status: "PENDING" },
       data: { status: decision, comment: comment ?? null, decidedAt: new Date() },
@@ -788,27 +892,7 @@ export async function decideRequest(
       return { outcome: "REJECTED" as const };
     }
 
-    const freshSteps = await tx.approvalStep.findMany({
-      where: { requestId },
-      orderBy: { stepOrder: "asc" },
-    });
-    const remaining = freshSteps.filter(
-      (s) => s.status === "PENDING" && s.id !== step.id
-    );
-    if (remaining.length === 0) {
-      await tx.purchaseRequest.update({
-        where: { id: requestId },
-        data: { status: "APPROVED" },
-      });
-      return { outcome: "APPROVED" as const };
-    }
-    const nextStep = currentStep(remaining);
-    if (nextStep) {
-      const dueAt = slaDueAt();
-      await tx.approvalStep.update({ where: { id: nextStep.id }, data: { dueAt } });
-      return { outcome: "PENDING" as const, nextStep: { ...nextStep, dueAt } };
-    }
-    return { outcome: "PENDING" as const, nextStep: null };
+    return advanceAfterApproval(tx, requestId, step.id);
   });
 
   if (outcome.outcome === "REJECTED") {
@@ -853,6 +937,41 @@ export async function decideRequest(
       `"${request.title}" has been fully approved.`
     );
     return { requestId, status: "APPROVED" as const };
+  }
+
+  if (outcome.outcome === "QUORUM_PENDING") {
+    await recordAudit(user, "approval.quorum_pending", "PurchaseRequest", requestId, {
+      stepId: step.id,
+      stepOrder: step.stepOrder,
+      quorum,
+      approvalsCount: outcome.approvalsCount,
+      comment: comment ?? null,
+    });
+    const admins = await prisma.user.findMany({
+      where: { role: "ADMIN" },
+      select: { id: true },
+    });
+    const waitingApprovers = new Set<string>([
+      step.approverId,
+      ...admins.map((a) => a.id),
+    ]);
+    waitingApprovers.delete(user.id);
+    for (const waitingId of waitingApprovers) {
+      await notify(
+        waitingId,
+        "APPROVAL_REQUIRED",
+        "Approval needed",
+        `${user.name} approved step ${step.stepOrder} of "${request.title}" — ${outcome.approvalsCount} of ${quorum} required approvals in; your approval is needed to advance.`
+      );
+    }
+    return {
+      requestId,
+      status: "PENDING" as const,
+      nextStepOrder: null,
+      quorumPending: true as const,
+      quorum,
+      approvalsCount: outcome.approvalsCount,
+    };
   }
 
   const nextStep = outcome.nextStep;

@@ -1005,7 +1005,11 @@ export default function RequestDetail() {
           <p className="text-sm text-ink-muted">No approval steps configured.</p>
         ) : (
           <ol>
-            {orderedSteps.map((step, i) => (
+            {orderedSteps.map((step, i) => {
+              const quorum = step.quorum === 2 ? 2 : 1;
+              const approvalsCount = step.approvalsCount ?? 0;
+              const decisions = step.decisions ?? [];
+              return (
               <li key={step.id} className="relative flex gap-4 pb-7 last:pb-0">
                 {i < orderedSteps.length - 1 && (
                   <span
@@ -1022,6 +1026,21 @@ export default function RequestDetail() {
                       Step {step.stepOrder} — {step.approver.name}
                     </span>
                     <StatusBadge status={step.status} />
+                    {quorum === 2 && (
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-pill bg-surface-sunken px-2.5 py-1 text-xs font-medium text-ink-muted">
+                        <span className="flex items-center gap-1" aria-hidden="true">
+                          {Array.from({ length: quorum }).map((_, j) => (
+                            <span
+                              key={j}
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                j < approvalsCount ? "bg-success" : "bg-border-strong"
+                              }`}
+                            />
+                          ))}
+                        </span>
+                        {approvalsCount} of {quorum} approvals
+                      </span>
+                    )}
                     {step.decidedAt && (
                       <span className="text-xs text-ink-faint">
                         {formatDateTime(step.decidedAt)}
@@ -1033,9 +1052,36 @@ export default function RequestDetail() {
                       {step.comment}
                     </p>
                   )}
+                  {quorum === 2 && decisions.length > 0 && (
+                    <ul className="mt-2 space-y-1.5 rounded-control border border-border bg-surface-sunken px-3.5 py-2.5">
+                      {decisions.map((d, j) => (
+                        <li
+                          key={`${step.id}-${j}`}
+                          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted"
+                        >
+                          <span className="font-medium text-ink">
+                            {d.approverName ?? "Approver"}
+                          </span>
+                          <span
+                            className={
+                              d.decision === "APPROVED"
+                                ? "font-medium text-success-strong"
+                                : "font-medium text-danger-strong"
+                            }
+                          >
+                            {d.decision === "APPROVED" ? "approved" : "rejected"}
+                          </span>
+                          {d.decidedAt && (
+                            <time dateTime={d.decidedAt}>{formatDateTime(d.decidedAt)}</time>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ol>
         )}
       </Card>

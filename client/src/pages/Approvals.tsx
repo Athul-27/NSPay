@@ -211,12 +211,22 @@ export default function Approvals() {
     setActionError(null);
     try {
       const text = comment.trim() || undefined;
-      if (decision.action === "approve") {
-        await approveRequest(decision.request.id, text);
-        setSuccess(`Approved "${decision.request.title}"`);
+      const res =
+        decision.action === "approve"
+          ? await approveRequest(decision.request.id, text)
+          : await rejectRequest(decision.request.id, text);
+      if (res.quorumPending) {
+        setSuccess(
+          `Approval recorded for "${decision.request.title}" — ${res.approvalsCount ?? 1} of ${
+            res.quorum ?? 2
+          } approvals in; waiting on the other approver`
+        );
       } else {
-        await rejectRequest(decision.request.id, text);
-        setSuccess(`Rejected "${decision.request.title}"`);
+        setSuccess(
+          decision.action === "approve"
+            ? `Approved "${decision.request.title}"`
+            : `Rejected "${decision.request.title}"`
+        );
       }
       setDecision(null);
       await load();
@@ -436,6 +446,9 @@ export default function Approvals() {
             const myStep = currentStepOrder(req);
             const sla = slaInfo(req);
             const selected = selectedIds.has(req.id);
+            const decisionLines = req.approvalSteps.flatMap((step) =>
+              (step.decisions ?? []).map((d, i) => ({ step, d, key: `${step.id}-${i}` }))
+            );
             return (
               <Card
                 key={req.id}
@@ -502,10 +515,12 @@ export default function Approvals() {
                 <div className="mt-5 flex flex-wrap gap-3">
                   {req.approvalSteps.map((step) => {
                     const active = step.status === "PENDING" && step.stepOrder === myStep;
+                    const quorum = step.quorum === 2 ? 2 : 1;
+                    const approvalsCount = step.approvalsCount ?? 0;
                     return (
                       <div
                         key={step.id}
-                        className={`flex items-center gap-3 rounded-control border px-5 py-4 text-sm tabular-nums ${
+                        className={`flex flex-wrap items-center gap-3 rounded-control border px-5 py-4 text-sm tabular-nums ${
                           active
                             ? "border-accent/40 bg-accent-soft ring-1 ring-accent/30"
                             : "border-border bg-surface-sunken"
@@ -514,10 +529,57 @@ export default function Approvals() {
                         <span className="font-medium text-ink">Step {step.stepOrder}</span>
                         <span className="text-ink-muted">{step.approver.name}</span>
                         <StatusBadge status={step.status} />
+                        {quorum === 2 && (
+                          <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-pill bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted ring-1 ring-border">
+                            <span className="flex items-center gap-1" aria-hidden="true">
+                              {Array.from({ length: quorum }).map((_, i) => (
+                                <span
+                                  key={i}
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    i < approvalsCount ? "bg-success" : "bg-border-strong"
+                                  }`}
+                                />
+                              ))}
+                            </span>
+                            {approvalsCount} of {quorum} approvals
+                          </span>
+                        )}
                       </div>
                     );
                   })}
                 </div>
+
+                {decisionLines.length > 0 && (
+                  <ul className="mt-3 space-y-1.5">
+                    {decisionLines.map(({ step, d, key }) => (
+                      <li
+                        key={key}
+                        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted"
+                      >
+                        <span className="font-medium text-ink">
+                          {d.approverName ?? "Approver"}
+                        </span>
+                        <span
+                          className={
+                            d.decision === "APPROVED"
+                              ? "font-medium text-success-strong"
+                              : "font-medium text-danger-strong"
+                          }
+                        >
+                          {d.decision === "APPROVED" ? "approved" : "rejected"}
+                        </span>
+                        {d.decidedAt && (
+                          <time dateTime={d.decidedAt}>{formatDateTime(d.decidedAt)}</time>
+                        )}
+                        {step.quorum === 2 && (
+                          <span>
+                            · {step.approvalsCount ?? 0} of {step.quorum} approvals in
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </Card>
             );
           })}

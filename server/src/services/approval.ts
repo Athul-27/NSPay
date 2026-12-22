@@ -23,6 +23,59 @@ export function activateFirstStep(
   );
 }
 
+export function enrichApprovalSteps<T extends Record<string, unknown>>(steps: T[]) {
+  return steps.map((step) => {
+    const rawDecisions = Array.isArray(step.decisions) ? step.decisions : [];
+    const template = step.template as { quorum?: unknown } | null | undefined;
+    const quorumValue =
+      typeof template?.quorum === "number"
+        ? template.quorum
+        : typeof step.quorum === "number"
+          ? step.quorum
+          : 1;
+    const decisions = rawDecisions.map((raw) => {
+      const d = raw as Record<string, unknown>;
+      const approverObj =
+        d.approver !== null && typeof d.approver === "object"
+          ? (d.approver as Record<string, unknown>)
+          : null;
+      const approverId =
+        typeof d.approverId === "string"
+          ? d.approverId
+          : typeof approverObj?.id === "string"
+            ? approverObj.id
+            : null;
+      const approverName =
+        typeof d.approverName === "string"
+          ? d.approverName
+          : typeof approverObj?.name === "string"
+            ? approverObj.name
+            : typeof d.name === "string"
+              ? d.name
+              : null;
+      return {
+        id: d.id ?? null,
+        stepId: d.stepId ?? step.id ?? null,
+        approverId,
+        approverName,
+        name: approverName,
+        approver: approverId
+          ? { id: approverId, name: approverName }
+          : approverObj
+            ? { id: approverObj.id ?? null, name: approverObj.name ?? null }
+            : null,
+        decision: d.decision,
+        comment: d.comment ?? null,
+        decidedAt: d.decidedAt,
+      };
+    });
+    const approvalsCount = new Set(
+      decisions.filter((d) => d.decision === "APPROVED").map((d) => d.approverId)
+    ).size;
+    return { ...step, quorum: quorumValue === 2 ? 2 : 1, approvalsCount, decisions };
+  });
+}
+
 export interface StepLike {
   stepOrder: number;
   status: string;

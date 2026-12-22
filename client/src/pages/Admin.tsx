@@ -8,6 +8,7 @@ import {
   errorMessage,
   formatMoney,
   formatDate,
+  formatDateTime,
   listAdminProjects,
   listPolicies,
   listRates,
@@ -15,6 +16,7 @@ import {
   listUsers,
   setTemplateActive,
   setUserRole,
+  syncRates,
   updateProject,
   updateRate,
 } from "../lib/api";
@@ -30,6 +32,8 @@ import type {
 import { templateOverlapWarnings } from "../lib/template-overlaps";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
+import { PolicyHistoryModal } from "../components/PolicyHistoryModal";
+import type { PolicyHistoryTarget } from "../components/PolicyHistoryModal";
 import {
   Button,
   Card,
@@ -63,6 +67,20 @@ function amountRangeLabel(t: ApprovalTemplate): string {
   return "Any amount";
 }
 
+function relativeTime(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const diffMs = Date.now() - d.getTime();
+  const diffMin = Math.round(diffMs / 60_000);
+  if (diffMin < 1) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.round(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.round(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return formatDate(value);
+}
+
 function AdminIcon() {
   return (
     <svg
@@ -83,6 +101,9 @@ export default function Admin() {
   const { user } = useAuth();
   const toast = useToast();
   const [tab, setTab] = useState<TabId>("users");
+  const [historyTarget, setHistoryTarget] = useState<PolicyHistoryTarget | null>(
+    null
+  );
 
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [usersError, setUsersError] = useState<string | null>(null);
@@ -98,6 +119,11 @@ export default function Admin() {
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [rateEdits, setRateEdits] = useState<Record<string, string>>({});
   const [rateBusy, setRateBusy] = useState<string | null>(null);
+  const [syncingRates, setSyncingRates] = useState(false);
+  const [syncNote, setSyncNote] = useState<{
+    kind: "success" | "error";
+    message: string;
+  } | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
 
   const [tplName, setTplName] = useState("");
@@ -408,6 +434,30 @@ export default function Admin() {
     }
   }
 
+  async function runSyncRates() {
+    setSyncingRates(true);
+    setRatesError(null);
+    try {
+      const res = await syncRates();
+      if (res.failed) {
+        setSyncNote({
+          kind: "error",
+          message: "Live rate sync failed. Please try again later.",
+        });
+        toast.error("Live rate sync failed");
+      } else {
+        const message = `Updated ${res.updated.length} rates, skipped ${res.skipped.length} manual`;
+        setSyncNote({ kind: "success", message });
+        toast.success(message);
+      }
+      await loadRates();
+    } catch (e) {
+      setRatesError(errorMessage(e));
+    } finally {
+      setSyncingRates(false);
+    }
+  }
+
   const approverCandidates = users.filter((u) => u.role === "APPROVER" || u.role === "ADMIN");
 
   return (
@@ -567,13 +617,28 @@ export default function Admin() {
                       {amountRangeLabel(t)}
                     </span>
                   </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => void toggleTemplate(t)}
-                  >
-                    {t.isActive ? "Deactivate" : "Activate"}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        setHistoryTarget({
+                          entityType: "ApprovalTemplate",
+                          entityId: t.id,
+                          title: t.name,
+                        })
+                      }
+                    >
+                      History
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => void toggleTemplate(t)}
+                    >
+                      {t.isActive ? "Deactivate" : "Activate"}
+                    </Button>
+                  </div>
                 </div>
                 <ol className="mt-4 space-y-2.5">
                   {[...t.steps]
@@ -851,6 +916,35 @@ export default function Admin() {
       ) : tab === "rates" ? (
         <div className="space-y-6">
           {ratesError && <ErrorBanner message={ratesError} />}
+          {syncNote && (
+            <div
+              className={`rounded-control border px-4 py-3 text-sm ${
+                syncNote.kind === "success"
+                  ? "border-success/20 bg-success-soft text-success-strong"
+                  : "border-danger/15 bg-danger-soft text-danger-strong"
+              }`}
+            >
+              {syncNote.message}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
+                Exchange rates
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Manually edited rates are skipped during live sync.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={syncingRates}
+              onClick={() => void runSyncRates()}
+            >
+              {syncingRates ? "Syncing…" : "Sync live rates"}
+            </Button>
+          </div>
           <Card>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -878,7 +972,24 @@ export default function Admin() {
                       key={r.currency}
                       className="transition-colors hover:bg-surface-sunken/60"
                     >
-                      <td className="px-5 py-4 font-medium text-ink">{r.currency}</td>
+                      <td className="px-5 py-4 font-medium text-ink">
+                        <div className="flex items-center gap-2">
+                          {r.currency}
+                          {r.source === "api" && (
+                            <span className="inline-flex items-center rounded-pill bg-info-soft px-2.5 py-1 text-xs font-medium text-info-strong">
+                              API
+                            </span>
+                          )}
+                          {r.source === "manual" && (
+                            <span
+                              className="inline-flex cursor-help items-center rounded-pill bg-surface-sunken px-2.5 py-1 text-xs font-medium text-ink-muted"
+                              title="Manually edited — live sync skips manual rates"
+                            >
+                              Manual
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="px-5 py-3">
                         <Input
                           className="w-44 py-2.5 sm:py-1.5"
@@ -895,7 +1006,13 @@ export default function Admin() {
                         />
                       </td>
                       <td className="px-5 py-4 text-ink-muted">
-                        {formatDate(r.updatedAt)}
+                        {r.lastSyncedAt ? (
+                          <span title={formatDateTime(r.lastSyncedAt)}>
+                            {relativeTime(r.lastSyncedAt)}
+                          </span>
+                        ) : (
+                          formatDate(r.updatedAt)
+                        )}
                       </td>
                       <td className="px-5 py-4 text-right">
                         <Button
@@ -945,14 +1062,32 @@ export default function Admin() {
                         {formatMoney(p.monthlyLimitInr, "INR")}
                       </td>
                       <td className="px-5 py-4 text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="text-danger hover:bg-danger-soft"
-                          onClick={() => void removePolicy(p)}
-                        >
-                          Delete
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="px-3 py-2.5 sm:py-1.5"
+                            onClick={() =>
+                              setHistoryTarget({
+                                entityType: "BudgetPolicy",
+                                entityId: p.id,
+                                title: p.category
+                                  ? `${p.department} · ${p.category}`
+                                  : p.department,
+                              })
+                            }
+                          >
+                            History
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="px-3 py-2.5 text-danger hover:bg-danger-soft sm:py-1.5"
+                            onClick={() => void removePolicy(p)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1012,6 +1147,11 @@ export default function Admin() {
           </Card>
         </div>
       )}
+
+      <PolicyHistoryModal
+        target={historyTarget}
+        onClose={() => setHistoryTarget(null)}
+      />
     </div>
   );
 }

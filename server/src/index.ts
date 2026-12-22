@@ -18,6 +18,7 @@ import adminRoutes from "./routes/admin.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import projectRoutes from "./routes/projects.js";
 import { runSlaReminders, slaRemindersEnabled, SLA_REMINDER_INTERVAL_MS } from "./services/sla.js";
+import { syncFxRates, fxSyncEnabled, FX_SYNC_INTERVAL_MS } from "./services/fxSync.js";
 
 mkdirSync(UPLOADS_DIR, { recursive: true });
 
@@ -57,5 +58,14 @@ if (slaRemindersEnabled()) {
       console.error("SLA reminder job failed", err);
     });
   }, SLA_REMINDER_INTERVAL_MS);
+  timer.unref();
+}
+
+if (fxSyncEnabled()) {
+  const timer = setInterval(() => {
+    void syncFxRates().catch((err) => {
+      console.error("FX sync job failed", err);
+    });
+  }, FX_SYNC_INTERVAL_MS);
   timer.unref();
 }

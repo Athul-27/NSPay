@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { normalize } from "../lib/serialize.js";
-import { isOverdue } from "../services/approval.js";
+import { enrichApprovalSteps, isOverdue } from "../services/approval.js";
 import { decideRequest } from "../services/lifecycle.js";
 import { validate } from "../middleware/validate.js";
 
@@ -25,12 +25,32 @@ router.post("/bulk-decide", validate(bulkDecideSchema), async (req, res, next) =
     };
     const status = body.decision === "APPROVE" ? "APPROVED" : "REJECTED";
     const results: Array<
-      { requestId: string; ok: true } | { requestId: string; ok: false; error: string }
+      | { requestId: string; ok: true }
+      | {
+          requestId: string;
+          ok: true;
+          status: string;
+          quorumPending: true;
+          quorum: number;
+          approvalsCount: number;
+        }
+      | { requestId: string; ok: false; error: string }
     > = [];
     for (const requestId of body.requestIds) {
       try {
-        await decideRequest(requestId, req.user!, status, body.comment);
-        results.push({ requestId, ok: true });
+        const result = await decideRequest(requestId, req.user!, status, body.comment);
+        if ("quorumPending" in result && result.quorumPending) {
+          results.push({
+            requestId,
+            ok: true,
+            status: result.status,
+            quorumPending: true,
+            quorum: result.quorum,
+            approvalsCount: result.approvalsCount,
+          });
+        } else {
+          results.push({ requestId, ok: true });
+        }
       } catch (e) {
         results.push({
           requestId,
@@ -60,7 +80,11 @@ router.get("/pending", async (req, res, next) => {
           orderBy: { stepOrder: "asc" },
           include: {
             approver: { select: { id: true, name: true } },
-            template: { select: { id: true, name: true } },
+            template: { select: { id: true, name: true, quorum: true } },
+            decisions: {
+              orderBy: { decidedAt: "asc" },
+              include: { approver: { select: { id: true, name: true } } },
+            },
           },
         },
       },
@@ -78,10 +102,12 @@ router.get("/pending", async (req, res, next) => {
             myStepOrder: myStep?.stepOrder ?? null,
             dueAt: myStep?.dueAt ?? null,
             overdue: myStep ? isOverdue(myStep.dueAt, myStep.status, now) : false,
-            approvalSteps: r.approvalSteps.map((s) => ({
-              ...s,
-              overdue: isOverdue(s.dueAt, s.status, now),
-            })),
+            approvalSteps: enrichApprovalSteps(
+              r.approvalSteps.map((s) => ({
+                ...s,
+                overdue: isOverdue(s.dueAt, s.status, now),
+              })) as unknown as Array<Record<string, unknown>>
+            ),
           };
         })
       ),

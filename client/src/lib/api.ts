@@ -8,6 +8,8 @@ import type {
   IntakeResult,
   ListParams,
   Notification,
+  PolicyEntityType,
+  PolicyVersion,
   ProjectBudget,
   PurchaseRequest,
   RateEntry,
@@ -288,6 +290,9 @@ export interface DecisionResponse {
   requestId: string;
   status: RequestStatus | "PENDING";
   nextStepOrder?: number | null;
+  quorumPending?: boolean;
+  quorum?: number;
+  approvalsCount?: number;
 }
 
 export function approveRequest(id: string, comment?: string): Promise<DecisionResponse> {
@@ -610,6 +615,16 @@ export function deletePolicy(id: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(`/api/admin/policies/${id}`, { method: "DELETE" });
 }
 
+export function getPolicyVersions(
+  entityType: PolicyEntityType,
+  entityId: string
+): Promise<{ versions: PolicyVersion[] }> {
+  const sp = new URLSearchParams({ entityType, entityId });
+  return request<{ versions: PolicyVersion[] }>(
+    `/api/admin/policy-versions?${sp.toString()}`
+  );
+}
+
 export function listAdminProjects(): Promise<{ projects: ProjectBudget[] }> {
   return request<{ projects: ProjectBudget[] }>("/api/admin/projects");
 }
@@ -647,6 +662,16 @@ export function updateRate(currency: string, rateToInr: number): Promise<{ rate:
     method: "PUT",
     body: { rateToInr },
   });
+}
+
+export interface RatesSyncResult {
+  updated: string[];
+  skipped: string[];
+  failed?: boolean;
+}
+
+export function syncRates(): Promise<RatesSyncResult> {
+  return request<RatesSyncResult>("/api/admin/rates/sync", { body: {} });
 }
 
 export function errorMessage(err: unknown): string {

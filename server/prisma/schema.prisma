@@ -68,6 +68,8 @@ model User {
   auditLogs       AuditLog[]          @relation("AuditActor")
   comments        Comment[]
   refreshTokens   RefreshToken[]
+  policyVersions  PolicyVersion[]
+  stepDecisions   StepDecision[]
 }
 
 model PurchaseRequest {
@@ -103,6 +105,7 @@ model ApprovalTemplate {
   name           String
   requestType    RequestType
   isActive       Boolean     @default(true)
+  quorum         Int         @default(1)
   minAmountInr   Decimal?    @db.Decimal(14, 2)
   maxAmountInr   Decimal?    @db.Decimal(14, 2)
   createdAt      DateTime    @default(now())
@@ -139,7 +142,24 @@ model ApprovalStep {
   template ApprovalTemplate? @relation(fields: [templateId], references: [id])
   approver User             @relation(fields: [approverId], references: [id])
 
+  decisions StepDecision[]
+
   @@unique([requestId, stepOrder])
+}
+
+model StepDecision {
+  id         String   @id @default(cuid())
+  stepId     String
+  approverId String
+  decision   String
+  comment    String?
+  decidedAt  DateTime @default(now())
+
+  step     ApprovalStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  approver User         @relation(fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@unique([stepId, approverId])
+  @@index([stepId])
 }
 
 model TravelRequest {
@@ -221,9 +241,11 @@ model ProjectBudget {
 }
 
 model Rate {
-  currency   String   @id
-  rateToInr  Decimal  @db.Decimal(18, 8)
-  updatedAt  DateTime @updatedAt
+  currency     String    @id
+  rateToInr    Decimal   @db.Decimal(18, 8)
+  updatedAt    DateTime  @updatedAt
+  lastSyncedAt DateTime?
+  source       String?
 }
 
 model AuditLog {
@@ -263,4 +285,17 @@ model RefreshToken {
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PolicyVersion {
+  id          String   @id @default(cuid())
+  entityType  String
+  entityId    String
+  snapshot    Json
+  changedById String?
+  changedAt   DateTime @default(now())
+
+  changedBy User? @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, changedAt])
 }
