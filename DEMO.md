@@ -61,10 +61,12 @@ The assistant has two paths:
    configured via `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` in `server/.env`
    (defaults: `http://10.140.242.89/v1`, model `qwen3`).
 
-Current state (verified): `LLM_API_KEY` is empty and the endpoint returns 401, so free-form chat
-fails with "The AI assistant is unavailable right now - you can still file a request with the
-File a request button, or retry." The suggestion chips and intake cards work regardless. To
-enable full chat, set a valid `LLM_API_KEY` in `server/.env` and restart the API.
+Current state (verified): `LLM_API_KEY` is set and free-form chat works end to end
+(a data-aware question answered in ~1.5s with the user's real requests). If the key is ever
+removed or the endpoint fails, chat degrades to: "The AI assistant is unavailable right now -
+you can still file a request with the File a request button, or retry." The suggestion chips
+and intake cards work regardless. To re-enable, set a valid `LLM_API_KEY` in `server/.env`
+and restart the API.
 
 Suggestion chips in the chat panel (exact texts):
 
@@ -303,9 +305,9 @@ Caveats (verified - do not overclaim on stage):
 
 ## 9. Troubleshooting and known limits
 
-- Free-form chat says "assistant unavailable": expected while `LLM_API_KEY` is empty and the
-  LLM endpoint returns 401. Chips, "File a request", and the New Request "Analyze with AI"
-  button all still work. Fix: set `LLM_API_KEY` in `server/.env`, restart the API.
+- Free-form chat says "assistant unavailable": the `LLM_API_KEY` in `server/.env` is missing or
+  the endpoint is down. Chips, "File a request", and the New Request "Analyze with AI"
+  button all still work. Fix: set a valid `LLM_API_KEY` in `server/.env`, restart the API.
 - Login returns 429 "Too many attempts, try again later": 30 attempts per IP per 15 min,
   including failures. Wait for the window to reset.
 - Test artifacts in queues: E2E runs left ~12 "E2E laptop/monitor/draft" requests, an "E2E
