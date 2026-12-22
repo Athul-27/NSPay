@@ -12,6 +12,7 @@ import { maskRequestPassport, maskRequestsPassport, stripFilePaths } from "../li
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isDuplicate } from "../services/duplicate.js";
+import { detectAnomalies } from "../services/anomalies.js";
 import { enrichApprovalSteps } from "../services/approval.js";
 import {
   cancelRequest,
@@ -49,6 +50,7 @@ const createSchema = z.object({
     status: z.literal("DRAFT").nullish(),
     budgetOverride: z.boolean().optional(),
     overrideReason: z.string().max(1000).optional(),
+    formResponses: z.record(z.string(), z.unknown()).nullish(),
   }),
 });
 
@@ -143,13 +145,15 @@ router.post("/", validate(createSchema), async (req, res, next) => {
       res.status(201).json({
         request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))),
         duplicateWarnings: [],
+        anomalies: [],
       });
       return;
     }
-    const { request, duplicateWarnings } = await createAndSubmitRequest(body, req.user!);
+    const { request, duplicateWarnings, anomalies } = await createAndSubmitRequest(body, req.user!);
     res.status(201).json({
       request: stripFilePaths(normalize(maskRequestPassport(request, req.user!))),
       duplicateWarnings,
+      anomalies,
     });
   } catch (e) {
     next(e);
@@ -206,7 +210,7 @@ router.get("/:id", async (req, res, next) => {
           orderBy: { stepOrder: "asc" },
           include: {
             approver: { select: { id: true, name: true } },
-            template: { select: { id: true, name: true, quorum: true } },
+            template: { select: { id: true, name: true, quorum: true, formFields: true } },
             decisions: {
               orderBy: { decidedAt: "asc" },
               include: { approver: { select: { id: true, name: true } } },
@@ -226,10 +230,19 @@ router.get("/:id", async (req, res, next) => {
     const approvalSteps = enrichApprovalSteps(
       request.approvalSteps as unknown as Array<Record<string, unknown>>
     );
+    const anomalies = await detectAnomalies({
+      amountInr: Number(request.amountInr ?? request.amount),
+      department: request.department,
+      type: request.type,
+      requesterId: request.createdById,
+      excludeRequestId: request.id,
+      title: request.title,
+    });
     res.json({
       request: stripFilePaths(
         normalize(maskRequestPassport({ ...request, approvalSteps }, req.user!))
       ),
+      anomalies,
     });
   } catch (e) {
     next(e);

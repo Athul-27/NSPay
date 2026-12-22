@@ -2,18 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   approveReimbursement,
+  applyReceiptOcr,
   createReimbursement,
   errorMessage,
   formatMoney,
   formatDate,
+  getReceiptOcr,
   listDuplicateReceipts,
   listReimbursements,
   listTravel,
   rejectReimbursement,
+  runReceiptOcr,
 } from "../lib/api";
 import type {
   DuplicatePair,
+  OcrData,
   PurchaseRequest,
+  Receipt,
   ReceiptCategory,
   Reimbursement,
 } from "../lib/types";
@@ -71,6 +76,50 @@ const EMPTY_RECEIPT: ReceiptRow = {
   category: "OTHER",
   file: null,
 };
+
+interface OcrPanelState {
+  phase: "scanning" | "done" | "failed";
+  data: OcrData | null;
+  error: string | null;
+  applying: boolean;
+  applyError: string | null;
+  applied: boolean;
+  showRaw: boolean;
+}
+
+const RAW_TEXT_LIMIT = 1500;
+const OCR_POLL_INTERVAL_MS = 3000;
+const OCR_POLL_MAX_ATTEMPTS = 40;
+
+function newOcrPanel(): OcrPanelState {
+  return {
+    phase: "scanning",
+    data: null,
+    error: null,
+    applying: false,
+    applyError: null,
+    applied: false,
+    showRaw: false,
+  };
+}
+
+function ScanIcon() {
+  return (
+    <svg
+      className="h-3.5 w-3.5"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3.5 7V5 a1.5 1.5 0 0 1 1.5-1.5h2M13 3.5h2A1.5 1.5 0 0 1 16.5 5v2M16.5 13v2a1.5 1.5 0 0 1-1.5 1.5h-2M7 16.5H5A1.5 1.5 0 0 1 3.5 15v-2M3.5 10h13"
+      />
+    </svg>
+  );
+}
 
 function TrashIcon() {
   return (
@@ -149,7 +198,16 @@ export default function Reimbursements() {
   const [comment, setComment] = useState("");
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [ocrPanels, setOcrPanels] = useState<Record<string, OcrPanelState>>({});
   const travelById = useRef<Map<string, PurchaseRequest>>(new Map());
+  const mountedRef = useRef(true);
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -172,6 +230,24 @@ export default function Reimbursements() {
       travelById.current = map;
       setReimbursements(reimbRes.reimbursements);
       setDuplicates(dupRes.duplicates);
+      setOcrPanels((prev) => {
+        const next = { ...prev };
+        for (const reimb of reimbRes.reimbursements) {
+          for (const rc of reimb.receipts) {
+            if (rc.ocrStatus !== "done" && rc.ocrStatus !== "failed") continue;
+            next[rc.id] = {
+              phase: rc.ocrStatus,
+              data: rc.ocrData ?? null,
+              error: rc.ocrData?.error ?? null,
+              applying: false,
+              applyError: null,
+              applied: prev[rc.id]?.applied ?? false,
+              showRaw: prev[rc.id]?.showRaw ?? false,
+            };
+          }
+        }
+        return next;
+      });
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -196,6 +272,221 @@ export default function Reimbursements() {
 
   function removeReceipt(index: number) {
     setReceipts((rows) => rows.filter((_, i) => i !== index));
+  }
+
+  function patchOcrPanel(receiptId: string, patch: Partial<OcrPanelState>) {
+    setOcrPanels((prev) => {
+      const current = prev[receiptId] ?? newOcrPanel();
+      return { ...prev, [receiptId]: { ...current, ...patch } };
+    });
+  }
+
+  function finishOcr(receiptId: string, status: string | null, data: OcrData | null) {
+    const failed = status === "failed";
+    patchOcrPanel(receiptId, {
+      phase: failed ? "failed" : "done",
+      data,
+      error: data?.error ?? (failed ? "OCR failed" : null),
+      applying: false,
+      applyError: null,
+    });
+  }
+
+  function pollOcr(receiptId: string, attempt: number) {
+    window.setTimeout(() => {
+      void (async () => {
+        if (!mountedRef.current) return;
+        if (attempt >= OCR_POLL_MAX_ATTEMPTS) {
+          patchOcrPanel(receiptId, {
+            phase: "failed",
+            error: "OCR is taking longer than expected. Please retry.",
+          });
+          return;
+        }
+        try {
+          const res = await getReceiptOcr(receiptId);
+          if (!mountedRef.current) return;
+          if (res.ocrStatus === "done" || res.ocrStatus === "failed") {
+            finishOcr(receiptId, res.ocrStatus, res.ocr);
+          } else {
+            pollOcr(receiptId, attempt + 1);
+          }
+        } catch {
+          if (!mountedRef.current) return;
+          pollOcr(receiptId, attempt + 1);
+        }
+      })();
+    }, OCR_POLL_INTERVAL_MS);
+  }
+
+  async function scanReceipt(rc: Receipt) {
+    setOcrPanels((prev) => ({ ...prev, [rc.id]: newOcrPanel() }));
+    try {
+      const res = await runReceiptOcr(rc.id);
+      if (!mountedRef.current) return;
+      if ("ocrStatus" in res) {
+        finishOcr(rc.id, res.ocrStatus, res.ocr);
+      } else {
+        pollOcr(rc.id, 0);
+      }
+    } catch (e) {
+      if (!mountedRef.current) return;
+      patchOcrPanel(rc.id, { phase: "failed", error: errorMessage(e) });
+    }
+  }
+
+  async function applyOcr(rc: Receipt) {
+    patchOcrPanel(rc.id, { applying: true, applyError: null });
+    try {
+      await applyReceiptOcr(rc.id);
+      if (!mountedRef.current) return;
+      patchOcrPanel(rc.id, { applying: false, applied: true });
+      await load();
+    } catch (e) {
+      if (!mountedRef.current) return;
+      patchOcrPanel(rc.id, { applying: false, applyError: errorMessage(e) });
+    }
+  }
+
+  function toggleRawText(receiptId: string) {
+    setOcrPanels((prev) => {
+      const current = prev[receiptId];
+      if (!current) return prev;
+      return { ...prev, [receiptId]: { ...current, showRaw: !current.showRaw } };
+    });
+  }
+
+  function renderOcrPanel(rc: Receipt) {
+    const st = ocrPanels[rc.id];
+    if (!st) return null;
+    const parsed = st.data?.parsed;
+    const rawText = st.data?.rawText ?? "";
+    return (
+      <div
+        key={rc.id}
+        className="mt-2 w-72 rounded-control border border-border bg-surface p-3 text-left"
+      >
+        <div className="flex items-center justify-between gap-2">
+          {st.phase === "scanning" && (
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-ink-muted">
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+              Scanning…
+            </span>
+          )}
+          {st.phase === "done" && (
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill bg-success-soft px-2.5 py-1 text-xs font-medium text-success-strong">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+              OCR done
+            </span>
+          )}
+          {st.phase === "failed" && (
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill bg-danger-soft px-2.5 py-1 text-xs font-medium text-danger-strong">
+              <span className="h-1.5 w-1.5 rounded-full bg-danger" />
+              OCR failed
+            </span>
+          )}
+          {st.phase === "done" && (
+            <button
+              type="button"
+              onClick={() => void scanReceipt(rc)}
+              className="text-xs font-medium text-accent hover:text-accent-strong"
+            >
+              Re-scan
+            </button>
+          )}
+        </div>
+
+        {st.phase === "done" && (
+          <div className="mt-2.5 space-y-1.5 text-xs text-ink-muted">
+            {parsed?.vendor && (
+              <p>
+                <span className="font-medium text-ink">Vendor:</span>{" "}
+                {parsed.vendor}
+              </p>
+            )}
+            {parsed?.amount != null && (
+              <p>
+                <span className="font-medium text-ink">Amount:</span>{" "}
+                <span className="tabular-nums">
+                  {formatMoney(
+                    parsed.amount,
+                    parsed.currency || rc.currency,
+                  )}
+                </span>
+              </p>
+            )}
+            {parsed?.date && (
+              <p>
+                <span className="font-medium text-ink">Date:</span>{" "}
+                {formatDate(parsed.date)}
+              </p>
+            )}
+            {!parsed?.vendor &&
+              parsed?.amount == null &&
+              !parsed?.date &&
+              !parsed?.currency && (
+                <p className="text-ink-faint">
+                  No fields could be parsed from this receipt.
+                </p>
+              )}
+            <div className="pt-1">
+              <button
+                type="button"
+                disabled={st.applying || st.applied}
+                onClick={() => void applyOcr(rc)}
+                className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:bg-accent/35"
+              >
+                {st.applying ? "Applying…" : st.applied ? "Applied" : "Apply to receipt"}
+              </button>
+            </div>
+            {st.applyError && <p className="text-danger">{st.applyError}</p>}
+          </div>
+        )}
+
+        {st.phase === "failed" && (
+          <div className="mt-2.5 space-y-2 text-xs">
+            <p className="text-danger">
+              {st.error ?? "OCR failed. Please try again."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void scanReceipt(rc)}
+              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 font-medium text-ink transition-colors hover:border-border-strong hover:bg-surface-sunken"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {rawText && (
+          <div className="mt-2.5 border-t border-border pt-2">
+            <button
+              type="button"
+              onClick={() => toggleRawText(rc.id)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted transition-colors hover:text-ink"
+            >
+              <svg
+                className={`h-3 w-3 transition-transform ${st.showRaw ? "rotate-90" : ""}`}
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="m7 5 5 5-5 5" />
+              </svg>
+              Raw text
+            </button>
+            {st.showRaw && (
+              <pre className="mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap rounded-control bg-surface-sunken p-2 font-mono text-[11px] leading-relaxed text-ink-muted">
+                {rawText.length > RAW_TEXT_LIMIT
+                  ? `${rawText.slice(0, RAW_TEXT_LIMIT)}…`
+                  : rawText}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+    );
   }
 
   async function submit() {
@@ -616,10 +907,33 @@ export default function Reimbursements() {
                             <span className="tabular-nums">
                               {r.receipts.length}
                             </span>
-                            {r.receipts.map((rc) => (
-                              <Badge key={rc.id} value={rc.category} />
-                            ))}
+                            {r.receipts.map((rc) => {
+                              const st = ocrPanels[rc.id];
+                              const scanning = st?.phase === "scanning";
+                              return (
+                                <span
+                                  key={rc.id}
+                                  className="inline-flex items-center gap-1.5"
+                                >
+                                  <Badge value={rc.category} />
+                                  <button
+                                    type="button"
+                                    disabled={scanning}
+                                    onClick={() => void scanReceipt(rc)}
+                                    className="inline-flex items-center gap-1 rounded-control border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:border-border-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                                  >
+                                    {scanning ? (
+                                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                                    ) : (
+                                      <ScanIcon />
+                                    )}
+                                    {scanning ? "Scanning…" : "Scan"}
+                                  </button>
+                                </span>
+                              );
+                            })}
                           </div>
+                          {r.receipts.map((rc) => renderOcrPanel(rc))}
                         </td>
                         {canDecide && (
                           <td className="px-5 py-4">

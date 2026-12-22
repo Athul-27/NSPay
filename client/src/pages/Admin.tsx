@@ -19,11 +19,14 @@ import {
   syncRates,
   updateProject,
   updateRate,
+  updateTemplate,
 } from "../lib/api";
 import type {
   AdminUser,
   ApprovalTemplate,
   BudgetPolicy,
+  FormField,
+  FormFieldType,
   ProjectBudget,
   RateEntry,
   RequestType,
@@ -81,6 +84,214 @@ function relativeTime(value: string): string {
   return formatDate(value);
 }
 
+const MAX_FORM_FIELDS = 12;
+const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+
+interface FieldDraft {
+  key: string;
+  label: string;
+  type: FormFieldType;
+  required: boolean;
+  options: string;
+}
+
+function emptyFieldDraft(): FieldDraft {
+  return { key: "", label: "", type: "text", required: false, options: "" };
+}
+
+function fieldDraftsFromTemplate(fields: FormField[] | null | undefined): FieldDraft[] {
+  return (fields ?? []).map((f) => ({
+    key: f.key,
+    label: f.label,
+    type: f.type,
+    required: f.required,
+    options: (f.options ?? []).join(", "),
+  }));
+}
+
+function parseFieldOptions(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((option) => option.trim())
+    .filter((option) => option.length > 0);
+}
+
+function validateFieldDrafts(fields: FieldDraft[]): (string | null)[] {
+  if (fields.length > MAX_FORM_FIELDS) {
+    return fields.map(() => `A template can define at most ${MAX_FORM_FIELDS} form fields.`);
+  }
+  const seenKeys = new Set<string>();
+  return fields.map((field) => {
+    const key = field.key.trim();
+    if (!FIELD_KEY_PATTERN.test(key)) {
+      return "Key must start with a lowercase letter and use only lowercase letters, digits and underscores (max 40 characters).";
+    }
+    if (seenKeys.has(key)) return `Duplicate key "${key}".`;
+    seenKeys.add(key);
+    const label = field.label.trim();
+    if (label.length === 0 || label.length > 80) {
+      return "Label is required and must be at most 80 characters.";
+    }
+    if (field.type === "select") {
+      const options = parseFieldOptions(field.options);
+      if (options.length === 0) return "Select fields need at least one option.";
+      if (options.length > 20) return "A field can have at most 20 options.";
+      if (options.some((option) => option.length > 60)) {
+        return "Each option must be at most 60 characters.";
+      }
+    }
+    return null;
+  });
+}
+
+function buildFieldPayload(fields: FieldDraft[]): FormField[] {
+  return fields.map((field) => {
+    const payload: FormField = {
+      key: field.key.trim(),
+      label: field.label.trim(),
+      type: field.type,
+      required: field.required,
+    };
+    if (field.type === "select") {
+      payload.options = parseFieldOptions(field.options);
+    }
+    return payload;
+  });
+}
+
+function FormFieldsEditor({
+  fields,
+  errors,
+  onFieldChange,
+  onAdd,
+  onRemove,
+}: {
+  fields: FieldDraft[];
+  errors: (string | null)[];
+  onFieldChange: (index: number, patch: Partial<FieldDraft>) => void;
+  onAdd: () => void;
+  onRemove: (index: number) => void;
+}) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span className="block text-[13px] font-medium text-ink-muted">
+            Form fields
+          </span>
+          <span className="mt-1 block text-xs text-ink-faint">
+            Extra questions requesters must answer. Up to {MAX_FORM_FIELDS} fields.
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          className="px-3 py-2.5 sm:py-1.5"
+          disabled={fields.length >= MAX_FORM_FIELDS}
+          onClick={onAdd}
+        >
+          Add field
+        </Button>
+      </div>
+      {fields.length === 0 ? (
+        <p className="mt-3 text-sm text-ink-faint">
+          No form fields — requesters will not see extra questions.
+        </p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {fields.map((field, index) => (
+            <div
+              key={index}
+              className="rounded-control border border-border bg-surface-sunken/40 p-4"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    Key
+                  </span>
+                  <Input
+                    className="py-2.5 sm:py-1.5"
+                    value={field.key}
+                    placeholder="asset_tag"
+                    onChange={(e) =>
+                      onFieldChange(index, { key: e.target.value.toLowerCase() })
+                    }
+                  />
+                </div>
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    Label
+                  </span>
+                  <Input
+                    className="py-2.5 sm:py-1.5"
+                    value={field.label}
+                    placeholder="Asset tag"
+                    onChange={(e) => onFieldChange(index, { label: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-ink-muted">
+                    Type
+                  </span>
+                  <Select
+                    className="py-2.5 sm:py-1.5"
+                    value={field.type}
+                    onChange={(e) =>
+                      onFieldChange(index, { type: e.target.value as FormFieldType })
+                    }
+                  >
+                    <option value="text">Text</option>
+                    <option value="number">Number</option>
+                    <option value="select">Select</option>
+                    <option value="date">Date</option>
+                  </Select>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+                <label className="flex items-center gap-2 pb-2.5 text-sm text-ink sm:pb-2">
+                  <input
+                    type="checkbox"
+                    checked={field.required}
+                    onChange={(e) =>
+                      onFieldChange(index, { required: e.target.checked })
+                    }
+                    className="h-4 w-4 shrink-0 rounded-sm accent-accent"
+                  />
+                  Required
+                </label>
+                {field.type === "select" && (
+                  <div className="min-w-[220px] flex-1">
+                    <span className="mb-1.5 block text-xs font-medium text-ink-muted">
+                      Options (comma separated)
+                    </span>
+                    <Input
+                      className="py-2.5 sm:py-1.5"
+                      value={field.options}
+                      placeholder="Courier, Pickup"
+                      onChange={(e) => onFieldChange(index, { options: e.target.value })}
+                    />
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="px-3 py-2.5 text-danger hover:bg-danger-soft sm:py-1.5"
+                  onClick={() => onRemove(index)}
+                >
+                  Remove
+                </Button>
+              </div>
+              {errors[index] && (
+                <p className="mt-2 text-xs text-danger">{errors[index]}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AdminIcon() {
   return (
     <svg
@@ -133,6 +344,13 @@ export default function Admin() {
   const [tplMax, setTplMax] = useState("");
   const [tplError, setTplError] = useState<string | null>(null);
   const [tplSaving, setTplSaving] = useState(false);
+  const [tplFields, setTplFields] = useState<FieldDraft[]>([]);
+  const [tplFieldErrors, setTplFieldErrors] = useState<(string | null)[]>([]);
+  const [fieldsTemplateId, setFieldsTemplateId] = useState<string | null>(null);
+  const [fieldsDraft, setFieldsDraft] = useState<FieldDraft[]>([]);
+  const [fieldsDraftErrors, setFieldsDraftErrors] = useState<(string | null)[]>([]);
+  const [fieldsSaveError, setFieldsSaveError] = useState<string | null>(null);
+  const [fieldsSaving, setFieldsSaving] = useState(false);
 
   const [polDepartment, setPolDepartment] = useState("");
   const [polCategory, setPolCategory] = useState("");
@@ -272,6 +490,12 @@ export default function Admin() {
       setTplError("Min amount must be less than or equal to max amount.");
       return;
     }
+    const fieldErrors = validateFieldDrafts(tplFields);
+    if (fieldErrors.some((error) => error !== null)) {
+      setTplFieldErrors(fieldErrors);
+      setTplError("Fix the form field errors before creating the template.");
+      return;
+    }
     setTplSaving(true);
     try {
       const res = (await createTemplate(
@@ -279,12 +503,15 @@ export default function Admin() {
         tplType,
         tplApprovers,
         min,
-        max
+        max,
+        buildFieldPayload(tplFields)
       )) as { template: ApprovalTemplate; warnings?: string[] };
       setTplName("");
       setTplApprovers([]);
       setTplMin("");
       setTplMax("");
+      setTplFields([]);
+      setTplFieldErrors([]);
       await loadTemplates();
       if (Array.isArray(res.warnings)) {
         setTemplateWarnings(res.warnings);
@@ -295,6 +522,76 @@ export default function Admin() {
       setTplError(errorMessage(e));
     } finally {
       setTplSaving(false);
+    }
+  }
+
+  function changeTplField(index: number, patch: Partial<FieldDraft>) {
+    setTplFields((prev) => prev.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+    setTplFieldErrors((prev) => prev.map((e, i) => (i === index ? null : e)));
+  }
+
+  function addTplField() {
+    setTplFields((prev) =>
+      prev.length >= MAX_FORM_FIELDS ? prev : [...prev, emptyFieldDraft()]
+    );
+  }
+
+  function removeTplField(index: number) {
+    setTplFields((prev) => prev.filter((_, i) => i !== index));
+    setTplFieldErrors([]);
+  }
+
+  function startEditFields(t: ApprovalTemplate) {
+    setFieldsTemplateId(t.id);
+    setFieldsDraft(fieldDraftsFromTemplate(t.formFields));
+    setFieldsDraftErrors([]);
+    setFieldsSaveError(null);
+  }
+
+  function cancelEditFields() {
+    setFieldsTemplateId(null);
+    setFieldsDraft([]);
+    setFieldsDraftErrors([]);
+    setFieldsSaveError(null);
+  }
+
+  function changeFieldsDraft(index: number, patch: Partial<FieldDraft>) {
+    setFieldsDraft((prev) => prev.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+    setFieldsDraftErrors((prev) => prev.map((e, i) => (i === index ? null : e)));
+  }
+
+  function addFieldsDraft() {
+    setFieldsDraft((prev) =>
+      prev.length >= MAX_FORM_FIELDS ? prev : [...prev, emptyFieldDraft()]
+    );
+  }
+
+  function removeFieldsDraft(index: number) {
+    setFieldsDraft((prev) => prev.filter((_, i) => i !== index));
+    setFieldsDraftErrors([]);
+  }
+
+  async function saveEditFields() {
+    if (!fieldsTemplateId) return;
+    const errors = validateFieldDrafts(fieldsDraft);
+    if (errors.some((error) => error !== null)) {
+      setFieldsDraftErrors(errors);
+      setFieldsSaveError("Fix the form field errors before saving.");
+      return;
+    }
+    setFieldsSaveError(null);
+    setFieldsSaving(true);
+    try {
+      await updateTemplate(fieldsTemplateId, {
+        formFields: buildFieldPayload(fieldsDraft),
+      });
+      await loadTemplates();
+      cancelEditFields();
+      toast.success("Form fields updated");
+    } catch (e) {
+      setFieldsSaveError(errorMessage(e));
+    } finally {
+      setFieldsSaving(false);
     }
   }
 
@@ -634,6 +931,15 @@ export default function Admin() {
                     <Button
                       type="button"
                       variant="secondary"
+                      onClick={() =>
+                        fieldsTemplateId === t.id ? cancelEditFields() : startEditFields(t)
+                      }
+                    >
+                      {fieldsTemplateId === t.id ? "Close fields" : "Edit fields"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
                       onClick={() => void toggleTemplate(t)}
                     >
                       {t.isActive ? "Deactivate" : "Activate"}
@@ -660,6 +966,39 @@ export default function Admin() {
                       </li>
                     ))}
                 </ol>
+                {fieldsTemplateId === t.id && (
+                  <div className="mt-5 border-t border-border pt-5">
+                    <FormFieldsEditor
+                      fields={fieldsDraft}
+                      errors={fieldsDraftErrors}
+                      onFieldChange={changeFieldsDraft}
+                      onAdd={addFieldsDraft}
+                      onRemove={removeFieldsDraft}
+                    />
+                    {fieldsSaveError && (
+                      <div className="mt-3">
+                        <ErrorBanner message={fieldsSaveError} />
+                      </div>
+                    )}
+                    <div className="mt-4 flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={fieldsSaving}
+                        onClick={cancelEditFields}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={fieldsSaving}
+                        onClick={() => void saveEditFields()}
+                      >
+                        {fieldsSaving ? "Saving…" : "Save fields"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </Card>
             ))
           )}
@@ -746,6 +1085,13 @@ export default function Admin() {
                   ))}
                 </div>
               </div>
+              <FormFieldsEditor
+                fields={tplFields}
+                errors={tplFieldErrors}
+                onFieldChange={changeTplField}
+                onAdd={addTplField}
+                onRemove={removeTplField}
+              />
               {tplError && <ErrorBanner message={tplError} />}
               <Button
                 type="button"

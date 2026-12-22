@@ -89,6 +89,7 @@ model PurchaseRequest {
   budgetWarning   String?
   budgetOverride  Boolean        @default(false)
   overrideReason  String?
+  formResponses   Json?
   createdById   String
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -108,6 +109,7 @@ model ApprovalTemplate {
   quorum         Int         @default(1)
   minAmountInr   Decimal?    @db.Decimal(14, 2)
   maxAmountInr   Decimal?    @db.Decimal(14, 2)
+  formFields     Json?
   createdAt      DateTime    @default(now())
 
   steps     ApprovalStepTemplate[]
@@ -208,6 +210,8 @@ model Receipt {
   currency        String          @default("INR")
   date            DateTime
   category        ReceiptCategory @default(OTHER)
+  ocrData         Json?
+  ocrStatus       String?
 
   reimbursement Reimbursement?  @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
   request       PurchaseRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)

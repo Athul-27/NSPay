@@ -1,9 +1,12 @@
 import { Router } from "express";
+import path from "node:path";
+import { unlink } from "node:fs/promises";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { SUPPORTED_CURRENCIES, fetchRates } from "../lib/rates.js";
 import { receiptUpload } from "../lib/uploads.js";
+import { UPLOADS_DIR } from "../lib/paths.js";
 import { normalize } from "../lib/serialize.js";
 import { maskPassport, stripFilePaths } from "../lib/redact.js";
 import { requireAuth, requireRole, type AuthUser } from "../middleware/auth.js";
@@ -17,7 +20,7 @@ router.use(requireAuth);
 
 const receiptEntrySchema = z.object({
   vendor: z.string().min(1).max(140),
-  amount: z.number().positive(),
+  amount: z.coerce.number().positive(),
   currency: z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]),
   date: z.string().min(4),
   category: z.enum(["FLIGHT", "HOTEL", "FOOD", "LOCAL_TRANSPORT", "OTHER"]).default("OTHER"),
@@ -26,7 +29,7 @@ const receiptEntrySchema = z.object({
 const createSchema = z.object({
   body: z.object({
     travelRequestId: z.string().min(1),
-    amount: z.number().positive(),
+    amount: z.coerce.number().positive(),
     currency: z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]),
     receipts: z.string().transform((s) => {
       try {
@@ -43,12 +46,14 @@ const decisionSchema = z.object({
   body: z.object({ comment: z.string().max(1000).optional() }),
 });
 
-router.post("/", receiptUpload.array("files", 5), validate(createSchema), async (req, res, next) => {
+router.post("/", receiptUpload.array("files", 5), async (req, res, next) => {
+  const files = (req.files as Express.Multer.File[]) ?? [];
   try {
-    const { body } = req.validated as {
-      body: { travelRequestId: string; amount: number; currency: string; receipts: z.infer<typeof receiptEntrySchema>[] };
-    };
-    const files = (req.files as Express.Multer.File[]) ?? [];
+    const parsed = createSchema.safeParse({ body: req.body });
+    if (!parsed.success) {
+      throw new AppError(422, "Validation failed", parsed.error.issues);
+    }
+    const { body } = parsed.data;
     if (files.length !== body.receipts.length) {
       throw new AppError(422, `Expected ${body.receipts.length} receipt file(s), got ${files.length}`);
     }
@@ -129,6 +134,9 @@ router.post("/", receiptUpload.array("files", 5), validate(createSchema), async 
       duplicateWarnings: warnings,
     });
   } catch (e) {
+    await Promise.all(
+      files.map((f) => unlink(path.join(UPLOADS_DIR, f.filename)).catch(() => undefined))
+    );
     next(e);
   }
 });

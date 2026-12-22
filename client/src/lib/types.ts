@@ -54,6 +54,23 @@ export interface ApprovalStep {
   template: { id: string; name: string } | null;
 }
 
+export type OcrStatus = "pending" | "done" | "failed";
+
+export interface OcrParsed {
+  amount?: number | null;
+  currency?: string | null;
+  date?: string | null;
+  vendor?: string | null;
+}
+
+export interface OcrData {
+  rawText?: string;
+  parsed?: OcrParsed | null;
+  engine?: string;
+  confidence?: number | null;
+  error?: string;
+}
+
 export interface Receipt {
   id: string;
   vendor: string;
@@ -63,6 +80,8 @@ export interface Receipt {
   category: ReceiptCategory;
   reimbursementId: string | null;
   requestId: string | null;
+  ocrStatus?: string | null;
+  ocrData?: OcrData | null;
 }
 
 export interface Reimbursement {
@@ -89,6 +108,12 @@ export interface DuplicatePair {
 export interface DuplicateWarning {
   receipt: string;
   duplicateOf: { vendor: string; amount: number; date: string };
+}
+
+export interface AnomalyWarning {
+  code: string;
+  severity: "info" | "warn";
+  message: string;
 }
 
 export interface TravelRequest {
@@ -128,6 +153,7 @@ export interface PurchaseRequest {
   updatedAt: string;
   createdBy: UserSummary;
   approvalSteps: ApprovalStep[];
+  formResponses?: Record<string, unknown> | null;
   travelRequest?: TravelRequest | null;
   receipts?: Receipt[];
   myStepOrder?: number | null;
@@ -165,6 +191,16 @@ export interface TemplateStep {
   approver: { id: string; name: string; email: string };
 }
 
+export type FormFieldType = "text" | "number" | "select" | "date";
+
+export interface FormField {
+  key: string;
+  label: string;
+  type: FormFieldType;
+  required: boolean;
+  options?: string[];
+}
+
 export interface ApprovalTemplate {
   id: string;
   name: string;
@@ -175,6 +211,7 @@ export interface ApprovalTemplate {
   maxAmountInr: number | null;
   createdAt: string;
   steps: TemplateStep[];
+  formFields?: FormField[] | null;
 }
 
 export interface BudgetPolicy {

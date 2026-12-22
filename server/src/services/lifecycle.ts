@@ -1,10 +1,16 @@
 import type { Prisma, RequestType } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
+import {
+  asFormResponses,
+  parseFormFields,
+  validateFormResponses,
+} from "../lib/dynamicForms.js";
 import { fetchRates, toInrWithRates } from "../lib/rates.js";
 import { combineWarnings, evaluateBudget, type BudgetVerdict } from "./policy.js";
 import { activateFirstStep, currentStep, needsAdminRouting, pickTemplate, slaDueAt } from "./approval.js";
 import { findDuplicateRequests } from "./duplicate.js";
+import { detectAnomalies, type AnomalyWarning } from "./anomalies.js";
 import {
   canCancelRequest,
   canEditRequest,
@@ -41,6 +47,7 @@ export interface CreateRequestInput {
   travel?: TravelInput | null;
   budgetOverride?: boolean;
   overrideReason?: string;
+  formResponses?: Record<string, unknown> | null;
 }
 
 export function validateBudgetOverride(
@@ -73,7 +80,7 @@ const REQUEST_INCLUDE = {
     orderBy: { stepOrder: "asc" as const },
     include: {
       approver: { select: { id: true, name: true } },
-      template: { select: { id: true, name: true, quorum: true } },
+      template: { select: { id: true, name: true, quorum: true, formFields: true } },
       decisions: {
         orderBy: { decidedAt: "asc" as const },
         include: { approver: { select: { id: true, name: true } } },
@@ -228,7 +235,7 @@ async function checkBudget(
 export async function createAndSubmitRequest(
   input: CreateRequestInput,
   user: AuthUser
-): Promise<{ request: Prisma.PurchaseRequestGetPayload<{ include: typeof REQUEST_INCLUDE }>; duplicateWarnings: Array<{ id: string; title: string; amount: number; currency: string; createdAt: Date; createdByName: string }> }> {
+): Promise<{ request: Prisma.PurchaseRequestGetPayload<{ include: typeof REQUEST_INCLUDE }>; duplicateWarnings: Array<{ id: string; title: string; amount: number; currency: string; createdAt: Date; createdByName: string }>; anomalies: AnomalyWarning[] }> {
   validateBudgetOverride(input, user);
   const verdict = await checkBudget(
     input.department,
@@ -278,6 +285,12 @@ export async function createAndSubmitRequest(
     include: { steps: { orderBy: { stepOrder: "asc" } } },
   });
   const template = pickTemplate(withNumericBounds(templates), amountInr);
+  if (input.formResponses != null && template !== null) {
+    const templateFormFields = parseFormFields(template.formFields);
+    if (templateFormFields.length > 0) {
+      validateFormResponses(input.formResponses, templateFormFields);
+    }
+  }
   const needsRouting = needsAdminRouting(template);
 
   let admin: { id: string } | null = null;
@@ -322,6 +335,9 @@ export async function createAndSubmitRequest(
       overrideReason: input.budgetOverride ? (input.overrideReason ?? null) : null,
       status: "PENDING",
       createdById: user.id,
+      ...(input.formResponses != null
+        ? { formResponses: input.formResponses as Prisma.InputJsonValue }
+        : {}),
       ...(input.travel
         ? {
             travelRequest: {
@@ -381,7 +397,16 @@ export async function createAndSubmitRequest(
     );
   }
 
-  return { request, duplicateWarnings };
+  const anomalies = await detectAnomalies({
+    amountInr,
+    department: input.department,
+    type: input.type,
+    requesterId: user.id,
+    excludeRequestId: request.id,
+    title: input.title,
+  });
+
+  return { request, duplicateWarnings, anomalies };
 }
 
 export async function createDraftRequest(input: CreateRequestInput, user: AuthUser) {
@@ -398,6 +423,9 @@ export async function createDraftRequest(input: CreateRequestInput, user: AuthUs
       department: input.department,
       status: "DRAFT",
       createdById: user.id,
+      ...(input.formResponses != null
+        ? { formResponses: input.formResponses as Prisma.InputJsonValue }
+        : {}),
     },
     include: REQUEST_INCLUDE,
   });
@@ -659,6 +687,13 @@ export async function transitionRequestStatus(
   const rates = await fetchRates();
   const amountInr = toInrWithRates(Number(request.amount), request.currency, rates);
   const template = pickTemplate(withNumericBounds(templates), amountInr);
+  if (template !== null) {
+    const templateFormFields = parseFormFields(template.formFields);
+    const storedResponses = asFormResponses(request.formResponses);
+    if (templateFormFields.length > 0 && storedResponses !== null) {
+      validateFormResponses(storedResponses, templateFormFields);
+    }
+  }
 
   const hasSteps = request.approvalSteps.length > 0;
   const needsRouting = !hasSteps && needsAdminRouting(template);

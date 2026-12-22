@@ -1,15 +1,20 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import path from "node:path";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import express from "express";
 import request from "supertest";
 
-const { mockTx } = vi.hoisted(() => ({
+const { mockTx, uploadDir } = vi.hoisted(() => ({
   mockTx: {
     reimbursement: {
       updateMany: vi.fn(),
       findUniqueOrThrow: vi.fn(),
     },
   },
+  uploadDir: `${process.env.TEMP ?? process.env.TMPDIR ?? "/tmp"}/nspay-reimbursements-test-uploads`,
 }));
+
+vi.mock("../src/lib/paths.js", () => ({ UPLOADS_DIR: uploadDir }));
 
 vi.mock("../src/lib/prisma.js", () => ({
   prisma: {
@@ -18,6 +23,9 @@ vi.mock("../src/lib/prisma.js", () => ({
       findMany: vi.fn(),
       create: vi.fn(),
     },
+    travelRequest: { findUnique: vi.fn() },
+    receipt: { findMany: vi.fn() },
+    auditLog: { create: vi.fn() },
     user: { findMany: vi.fn() },
     notification: { create: vi.fn() },
     rate: { findMany: vi.fn() },
@@ -193,7 +201,117 @@ describe("POST /api/reimbursements/:id/pay", () => {
       .set("Authorization", `Bearer ${adminToken}`);
 
     expect(res.status).toBe(404);
-    expect(res.body.error).toBe("Reimbursement not found");
+    expect(prisma.reimbursement.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "missing" } })
+    );
     expect(mockTx.reimbursement.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+const PNG_BYTES = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+
+const RECEIPT_ENTRY = {
+  vendor: "ACME STORES",
+  amount: 1234.5,
+  currency: "INR",
+  date: "2026-12-01",
+  category: "FOOD",
+};
+
+describe("POST /api/reimbursements", () => {
+  beforeAll(async () => {
+    await mkdir(uploadDir, { recursive: true });
+  });
+
+  afterAll(async () => {
+    await rm(uploadDir, { recursive: true, force: true });
+  });
+
+  beforeEach(async () => {
+    for (const name of await readdir(uploadDir)) {
+      await rm(path.join(uploadDir, name), { force: true });
+    }
+    vi.mocked(prisma.travelRequest.findUnique).mockResolvedValue({
+      id: "travel-1",
+      request: { id: "tr-1", title: "Kyoto offsite", status: "APPROVED", createdById: "req-1" },
+    } as never);
+    vi.mocked(prisma.receipt.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.rate.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.auditLog.create).mockResolvedValue({} as never);
+    vi.mocked(prisma.reimbursement.create).mockResolvedValue(
+      reimbursementRow({
+        amount: 25000,
+        receipts: [
+          {
+            id: "rc-1",
+            reimbursementId: "reimb-1",
+            requestId: null,
+            filePath: "receipt.png",
+            vendor: "ACME STORES",
+            amount: 1234.5,
+            currency: "INR",
+            date: new Date("2026-12-01T00:00:00.000Z"),
+            category: "FOOD",
+            ocrStatus: null,
+            ocrData: null,
+          },
+        ],
+      }) as never
+    );
+  });
+
+  function submitForm(amount: string, receipts: unknown[] = [RECEIPT_ENTRY]) {
+    return request(app)
+      .post("/api/reimbursements")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .field("travelRequestId", "travel-1")
+      .field("amount", amount)
+      .field("currency", "INR")
+      .field("receipts", JSON.stringify(receipts))
+      .attach("files", PNG_BYTES, { filename: "receipt.png", contentType: "image/png" });
+  }
+
+  it("creates a reimbursement when amount arrives as a multipart string", async () => {
+    const res = await submitForm("25000");
+
+    expect(res.status).toBe(201);
+    expect(prisma.reimbursement.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          travelRequestId: "travel-1",
+          amount: 25000,
+          currency: "INR",
+          amountInr: 25000,
+          receipts: expect.objectContaining({
+            create: [expect.objectContaining({ vendor: "ACME STORES", amount: 1234.5 })],
+          }),
+        }),
+      })
+    );
+    expect(await readdir(uploadDir)).toHaveLength(1);
+  });
+
+  it("coerces string receipt amounts inside the receipts JSON", async () => {
+    const res = await submitForm("25000", [{ ...RECEIPT_ENTRY, amount: "1234.50" }]);
+
+    expect(res.status).toBe(201);
+    expect(prisma.reimbursement.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          receipts: expect.objectContaining({
+            create: [expect.objectContaining({ amount: 1234.5 })],
+          }),
+        }),
+      })
+    );
+  });
+
+  it("returns 422 for a non-numeric amount and unlinks the uploaded file", async () => {
+    const res = await submitForm("not-a-number");
+
+    expect(res.status).toBe(422);
+    expect(prisma.reimbursement.create).not.toHaveBeenCalled();
+    expect(await readdir(uploadDir)).toHaveLength(0);
   });
 });

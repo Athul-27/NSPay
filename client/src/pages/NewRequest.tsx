@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   createRequest,
@@ -7,10 +7,13 @@ import {
   formatMoney,
   intake,
   listProjects,
+  listTemplates,
 } from "../lib/api";
 import type { ProjectOption } from "../lib/api";
 import type {
+  ApprovalTemplate,
   DuplicateRequestWarning,
+  FormField,
   IntakeResult,
   RequestType,
 } from "../lib/types";
@@ -20,6 +23,40 @@ import { Button, Card, ErrorBanner, Field, Input, Select, Textarea } from "../co
 
 const TYPES: RequestType[] = ["MATERIAL", "SERVICE", "TRAVEL", "MISC"];
 const CURRENCIES = ["USD", "INR", "EUR", "GBP", "JPY", "SGD", "AED", "AUD", "CAD"];
+
+function templateBounds(t: ApprovalTemplate): { min: number | null; max: number | null } {
+  return {
+    min: t.minAmountInr === null ? null : Number(t.minAmountInr),
+    max: t.maxAmountInr === null ? null : Number(t.maxAmountInr),
+  };
+}
+
+function pickMatchedTemplate(
+  templates: ApprovalTemplate[],
+  type: RequestType,
+  amount: number
+): ApprovalTemplate | null {
+  const matches = templates.filter((t) => {
+    if (!t.isActive || t.requestType !== type) return false;
+    const { min, max } = templateBounds(t);
+    if (min !== null && amount < min) return false;
+    if (max !== null && amount > max) return false;
+    return true;
+  });
+  if (matches.length === 0) return null;
+  const sorted = [...matches].sort((a, b) => {
+    const boundsA = templateBounds(a);
+    const boundsB = templateBounds(b);
+    const countA = (boundsA.min !== null ? 1 : 0) + (boundsA.max !== null ? 1 : 0);
+    const countB = (boundsB.min !== null ? 1 : 0) + (boundsB.max !== null ? 1 : 0);
+    const byBounds = countB - countA;
+    if (byBounds !== 0) return byBounds;
+    const widthA = (boundsA.max ?? Number.POSITIVE_INFINITY) - (boundsA.min ?? 0);
+    const widthB = (boundsB.max ?? Number.POSITIVE_INFINITY) - (boundsB.min ?? 0);
+    return widthA - widthB;
+  });
+  return sorted[0] ?? null;
+}
 
 interface FormState {
   type: RequestType;
@@ -98,6 +135,9 @@ export default function NewRequest() {
     id: string;
     warnings: DuplicateRequestWarning[];
   } | null>(null);
+  const [templates, setTemplates] = useState<ApprovalTemplate[]>([]);
+  const [fieldResponses, setFieldResponses] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -113,8 +153,59 @@ export default function NewRequest() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    listTemplates()
+      .then((res) => {
+        if (active) setTemplates(res.templates);
+      })
+      .catch(() => {
+        if (active) setTemplates([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const matchedTemplate = useMemo(() => {
+    if (form.amount.trim() === "") return null;
+    const amount = Number(form.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return pickMatchedTemplate(templates, form.type, amount);
+  }, [templates, form.type, form.amount]);
+
+  const matchedFields = matchedTemplate?.formFields ?? [];
+
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  function setFieldResponse(key: string, value: string) {
+    setFieldResponses((prev) => ({ ...prev, [key]: value }));
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function validateFieldResponses(fields: FormField[]): Record<string, string> {
+    const errors: Record<string, string> = {};
+    for (const field of fields) {
+      const raw = (fieldResponses[field.key] ?? "").trim();
+      if (field.required && raw === "") {
+        errors[field.key] = `${field.label} is required.`;
+        continue;
+      }
+      if (raw === "") continue;
+      if (field.type === "number" && !Number.isFinite(Number(raw))) {
+        errors[field.key] = `${field.label} must be a number.`;
+      } else if (field.type === "select" && !(field.options ?? []).includes(raw)) {
+        errors[field.key] = `${field.label} must be one of: ${(field.options ?? []).join(", ")}.`;
+      }
+    }
+    return errors;
   }
 
   function applyResult(r: IntakeResult) {
@@ -182,6 +273,12 @@ export default function NewRequest() {
   }
 
   function buildPayload() {
+    const responses: Record<string, string | number> = {};
+    for (const field of matchedFields) {
+      const raw = (fieldResponses[field.key] ?? "").trim();
+      if (raw === "") continue;
+      responses[field.key] = field.type === "number" ? Number(raw) : raw;
+    }
     return {
       type: form.type,
       title: form.title.trim(),
@@ -192,6 +289,7 @@ export default function NewRequest() {
       projectId: form.projectId.trim() || undefined,
       quantity: form.quantity.trim().length > 0 ? Number(form.quantity) : null,
       deadline: form.deadline.trim().length > 0 ? form.deadline : null,
+      ...(matchedFields.length > 0 ? { formResponses: responses } : {}),
     };
   }
 
@@ -200,6 +298,12 @@ export default function NewRequest() {
     const validationError = validate();
     if (validationError) {
       setSubmitError(validationError);
+      return;
+    }
+    const responseErrors = validateFieldResponses(matchedFields);
+    if (Object.keys(responseErrors).length > 0) {
+      setFieldErrors(responseErrors);
+      setSubmitError("Please complete the template questions marked in red.");
       return;
     }
     setSaving("submit");
@@ -454,6 +558,63 @@ export default function NewRequest() {
               </datalist>
             </Field>
           </div>
+
+          {matchedFields.length > 0 && (
+            <div className="space-y-5 border-t border-border pt-6">
+              <div>
+                <h3 className="text-[15px] font-semibold text-ink">
+                  Additional details
+                </h3>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Questions from the "{matchedTemplate?.name}" approval template.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+                {matchedFields.map((field) => (
+                  <div
+                    key={field.key}
+                    className={field.type === "text" ? "sm:col-span-2" : ""}
+                  >
+                    <span className="mb-2 block text-[13px] font-medium text-ink-muted">
+                      {field.label}
+                      {field.required && <span className="text-danger"> *</span>}
+                    </span>
+                    {field.type === "select" ? (
+                      <Select
+                        value={fieldResponses[field.key] ?? ""}
+                        onChange={(e) => setFieldResponse(field.key, e.target.value)}
+                      >
+                        <option value="">Select...</option>
+                        {(field.options ?? []).map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Input
+                        type={
+                          field.type === "number"
+                            ? "number"
+                            : field.type === "date"
+                              ? "date"
+                              : "text"
+                        }
+                        value={fieldResponses[field.key] ?? ""}
+                        onChange={(e) => setFieldResponse(field.key, e.target.value)}
+                        placeholder={field.type === "number" ? "0" : undefined}
+                      />
+                    )}
+                    {fieldErrors[field.key] && (
+                      <span className="mt-2 block text-xs text-danger">
+                        {fieldErrors[field.key]}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {submitError && <ErrorBanner message={submitError} />}
 

@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { buildRequestWhere } from "./requests.js";
 import { fetchRates, toInrWithRates } from "../lib/rates.js";
+import { formFieldColumns } from "../lib/dynamicForms.js";
 import { buildXlsx, buildPdf, type ExportRow } from "../services/export.js";
 
 const router = Router();
@@ -15,7 +16,13 @@ async function getRows(query: Record<string, string | undefined>): Promise<Expor
         { id: String((query as Record<string, unknown>).__userId ?? ""), role: String((query as Record<string, unknown>).__role ?? "REQUESTER") },
         query
       ),
-      include: { createdBy: { select: { name: true } } },
+      include: {
+        createdBy: { select: { name: true } },
+        approvalSteps: {
+          orderBy: { stepOrder: "asc" },
+          select: { template: { select: { formFields: true } } },
+        },
+      },
       orderBy: { createdAt: "desc" },
     }),
     fetchRates(),
@@ -32,6 +39,8 @@ async function getRows(query: Record<string, string | undefined>): Promise<Expor
     projectId: r.projectId,
     createdAt: r.createdAt,
     createdBy: r.createdBy.name,
+    formFields: formFieldColumns(r.approvalSteps[0]?.template?.formFields),
+    formResponses: (r.formResponses ?? null) as Record<string, unknown> | null,
   }));
 }
 

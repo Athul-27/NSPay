@@ -1,13 +1,16 @@
 import type {
   AdminUser,
+  AnomalyWarning,
   ApprovalTemplate,
   BudgetPolicy,
   DuplicatePair,
   DuplicateRequestWarning,
   DuplicateWarning,
+  FormField,
   IntakeResult,
   ListParams,
   Notification,
+  OcrData,
   PolicyEntityType,
   PolicyVersion,
   ProjectBudget,
@@ -245,8 +248,12 @@ export function listRequests(params?: ListParams): Promise<{ requests: PurchaseR
   return request<{ requests: PurchaseRequest[] }>(`/api/requests${toQuery(params)}`);
 }
 
-export function getRequest(id: string): Promise<{ request: PurchaseRequest }> {
-  return request<{ request: PurchaseRequest }>(`/api/requests/${id}`);
+export function getRequest(
+  id: string
+): Promise<{ request: PurchaseRequest; anomalies?: AnomalyWarning[] }> {
+  return request<{ request: PurchaseRequest; anomalies?: AnomalyWarning[] }>(
+    `/api/requests/${id}`
+  );
 }
 
 export interface AuditEntry {
@@ -275,6 +282,7 @@ export interface CreateRequestInput {
   projectId?: string | null;
   department: string;
   status?: "DRAFT";
+  formResponses?: Record<string, unknown> | null;
 }
 
 export function createRequest(
@@ -496,6 +504,34 @@ export function rejectReimbursement(
   });
 }
 
+export interface OcrStatusResponse {
+  ocrStatus: string | null;
+  ocr: OcrData | null;
+}
+
+export interface OcrProcessingResponse {
+  status: "processing";
+}
+
+export function runReceiptOcr(
+  id: string
+): Promise<OcrStatusResponse | OcrProcessingResponse> {
+  return request<OcrStatusResponse | OcrProcessingResponse>(`/api/receipts/${id}/ocr`, {
+    method: "POST",
+  });
+}
+
+export function getReceiptOcr(id: string): Promise<OcrStatusResponse> {
+  return request<OcrStatusResponse>(`/api/receipts/${id}/ocr`);
+}
+
+export function applyReceiptOcr(id: string): Promise<{ receipt: Receipt }> {
+  return request<{ receipt: Receipt }>(`/api/receipts/${id}/ocr/apply`, {
+    method: "POST",
+    body: {},
+  });
+}
+
 export interface RollupMonth {
   month: string;
   inr: number;
@@ -581,11 +617,29 @@ export function createTemplate(
   requestType: "MATERIAL" | "SERVICE" | "TRAVEL" | "MISC",
   approverIds: string[],
   minAmountInr?: number | null,
-  maxAmountInr?: number | null
+  maxAmountInr?: number | null,
+  formFields?: FormField[]
 ): Promise<{ template: ApprovalTemplate }> {
   return request<{ template: ApprovalTemplate }>("/api/admin/templates", {
-    body: { name, requestType, approverIds, minAmountInr: minAmountInr ?? null, maxAmountInr: maxAmountInr ?? null },
+    body: {
+      name,
+      requestType,
+      approverIds,
+      ...(minAmountInr !== null && minAmountInr !== undefined ? { minAmountInr } : {}),
+      ...(maxAmountInr !== null && maxAmountInr !== undefined ? { maxAmountInr } : {}),
+      ...(formFields !== undefined ? { formFields } : {}),
+    },
   });
+}
+
+export function updateTemplate(
+  id: string,
+  body: { formFields: FormField[] }
+): Promise<{ template: ApprovalTemplate; warnings?: string[] }> {
+  return request<{ template: ApprovalTemplate; warnings?: string[] }>(
+    `/api/admin/templates/${id}`,
+    { method: "PATCH", body }
+  );
 }
 
 export function setTemplateActive(

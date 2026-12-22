@@ -28,7 +28,7 @@ Server smoke-tested end-to-end: create → 2-step approval chain → APPROVED, n
 - **Phase 1 (quick wins, frontend only):** ✅ DONE — visual timeline, voice input, search & sort, saved views, mobile polish, dark mode toggle.
 - **Phase 2 (audit & trust):** ✅ DONE — audit trail, override reasons, comment threads, SLA deadlines + reminders, bulk approve, refresh tokens.
 - **Phase 3 (data & integrations):** ✅ DONE — live FX sync (open.er-api.com, manual-sticky rows), policy version history + diff view, two-person quorum approval.
-- **Phase 4 (hard / AI & forms):** receipt OCR, anomaly detection, dynamic form fields.
+- **Phase 4 (hard / AI & forms):** ✅ DONE — receipt OCR (tesseract.js, parse + apply), anomaly detection (outlier/velocity/high-value/duplicate-pattern warnings), dynamic form fields on templates + requests.
 - **Phase 5 (verification):** Playwright E2E tests.
 
 ---

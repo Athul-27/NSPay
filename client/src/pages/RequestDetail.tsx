@@ -18,7 +18,7 @@ import {
   updateRequestStatus,
   uploadRequestReceipts,
 } from "../lib/api";
-import type { PurchaseRequest, ReceiptCategory } from "../lib/types";
+import type { AnomalyWarning, PurchaseRequest, ReceiptCategory } from "../lib/types";
 import type { AuditEntry, RequestComment } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -280,6 +280,7 @@ export default function RequestDetail() {
   const { user } = useAuth();
   const toast = useToast();
   const [request, setRequest] = useState<PurchaseRequest | null>(null);
+  const [anomalies, setAnomalies] = useState<AnomalyWarning[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -343,6 +344,7 @@ export default function RequestDetail() {
       try {
         const res = await getRequest(id);
         setRequest(res.request);
+        setAnomalies(res.anomalies ?? []);
         void loadAudit();
         void loadComments();
       } catch (e) {
@@ -740,6 +742,71 @@ export default function RequestDetail() {
       </div>
 
       {request.budgetWarning && <WarningBanner message={request.budgetWarning} />}
+
+      {anomalies.length > 0 && (
+        <Card className="p-6">
+          <h2 className="mb-5 text-[15px] font-semibold text-ink">Anomalies</h2>
+          <ul className="space-y-2.5">
+            {anomalies.map((anomaly, i) => {
+              const isWarn = anomaly.severity === "warn";
+              return (
+                <li
+                  key={`${anomaly.code}-${i}`}
+                  className={`flex items-start gap-3 rounded-control border px-4 py-3 ${
+                    isWarn
+                      ? "border-warning/20 bg-warning-soft"
+                      : "border-info/20 bg-info-soft"
+                  }`}
+                >
+                  <svg
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      isWarn ? "text-warning-strong" : "text-info-strong"
+                    }`}
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                  >
+                    {isWarn ? (
+                      <>
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M10 3.5 2.5 16.5h15L10 3.5Z"
+                        />
+                        <path strokeLinecap="round" d="M10 8.5v3M10 14h.01" />
+                      </>
+                    ) : (
+                      <>
+                        <circle cx="10" cy="10" r="7.25" />
+                        <path strokeLinecap="round" d="M10 9v4.25M10 6.5h.01" />
+                      </>
+                    )}
+                  </svg>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`text-sm ${
+                        isWarn ? "text-warning-strong" : "text-info-strong"
+                      }`}
+                    >
+                      {anomaly.message}
+                    </p>
+                    <span
+                      className={`mt-1.5 inline-block rounded-pill px-2 py-0.5 font-mono text-[11px] ${
+                        isWarn
+                          ? "bg-warning/10 text-warning-strong"
+                          : "bg-info/10 text-info-strong"
+                      }`}
+                    >
+                      {anomaly.code}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
 
       {recorded && (
         <div className="flex items-start gap-2.5 rounded-control border border-success/15 bg-success-soft px-4 py-3 text-sm text-success-strong">

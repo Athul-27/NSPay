@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
+import { formFieldsSchema } from "../lib/dynamicForms.js";
 import { invalidateRateCache } from "../lib/rates.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
@@ -80,6 +82,7 @@ const templateSchema = z
       minAmountInr: z.number().positive().optional(),
       maxAmountInr: z.number().positive().optional(),
       quorum: z.union([z.literal(1), z.literal(2)]).optional(),
+      formFields: formFieldsSchema.optional(),
     }),
   })
   .refine(
@@ -100,6 +103,7 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         minAmountInr?: number;
         maxAmountInr?: number;
         quorum?: 1 | 2;
+        formFields?: z.infer<typeof formFieldsSchema>;
       };
     };
     const template = await prisma.approvalTemplate.create({
@@ -109,6 +113,9 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
         minAmountInr: body.minAmountInr ?? null,
         maxAmountInr: body.maxAmountInr ?? null,
         quorum: body.quorum ?? 1,
+        ...(body.formFields !== undefined
+          ? { formFields: body.formFields as Prisma.InputJsonValue }
+          : {}),
         steps: {
           create: body.approverIds.map((approverId, i) => ({ approverId, stepOrder: i + 1 })),
         },
@@ -144,6 +151,7 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
       minAmountInr: template.minAmountInr === null ? null : Number(template.minAmountInr),
       maxAmountInr: template.maxAmountInr === null ? null : Number(template.maxAmountInr),
       approverIds: body.approverIds,
+      formFieldCount: body.formFields?.length ?? 0,
     });
     res.status(201).json({ template, warnings });
   } catch (e) {
@@ -153,8 +161,12 @@ router.post("/templates", validate(templateSchema), async (req, res, next) => {
 
 router.patch("/templates/:id", async (req, res, next) => {
   try {
-    const { isActive, quorum } = req.body as { isActive?: unknown; quorum?: unknown };
-    if (isActive === undefined && quorum === undefined) {
+    const { isActive, quorum, formFields } = req.body as {
+      isActive?: unknown;
+      quorum?: unknown;
+      formFields?: unknown;
+    };
+    if (isActive === undefined && quorum === undefined && formFields === undefined) {
       throw new AppError(422, "isActive (boolean) required");
     }
     if (isActive !== undefined && typeof isActive !== "boolean") {
@@ -163,15 +175,26 @@ router.patch("/templates/:id", async (req, res, next) => {
     if (quorum !== undefined && quorum !== 1 && quorum !== 2) {
       throw new AppError(422, "quorum must be 1 or 2");
     }
+    let parsedFormFields: z.infer<typeof formFieldsSchema> | undefined;
+    if (formFields !== undefined) {
+      const parsed = z.object({ formFields: formFieldsSchema }).safeParse({ formFields });
+      if (!parsed.success) {
+        throw new AppError(422, "Validation failed", parsed.error.issues);
+      }
+      parsedFormFields = parsed.data.formFields;
+    }
     const existing = await prisma.approvalTemplate.findUnique({
       where: { id: req.params.id },
-      select: { id: true, name: true, requestType: true, isActive: true, quorum: true },
+      select: { id: true, name: true, requestType: true, isActive: true, quorum: true, formFields: true },
     });
     const template = await prisma.approvalTemplate.update({
       where: { id: req.params.id },
       data: {
         ...(isActive !== undefined ? { isActive } : {}),
         ...(quorum !== undefined ? { quorum } : {}),
+        ...(parsedFormFields !== undefined
+          ? { formFields: parsedFormFields as Prisma.InputJsonValue }
+          : {}),
       },
       include: {
         steps: {
@@ -193,10 +216,16 @@ router.patch("/templates/:id", async (req, res, next) => {
         before: {
           isActive: existing.isActive,
           ...(quorum !== undefined ? { quorum: existing.quorum } : {}),
+          ...(parsedFormFields !== undefined
+            ? { formFields: (existing.formFields ?? null) as Prisma.InputJsonValue }
+            : {}),
         },
         after: {
           isActive: template.isActive,
           ...(quorum !== undefined ? { quorum: template.quorum } : {}),
+          ...(parsedFormFields !== undefined
+            ? { formFields: parsedFormFields as Prisma.InputJsonValue }
+            : {}),
         },
       });
     }

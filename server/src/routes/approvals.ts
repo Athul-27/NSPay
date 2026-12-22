@@ -80,7 +80,7 @@ router.get("/pending", async (req, res, next) => {
           orderBy: { stepOrder: "asc" },
           include: {
             approver: { select: { id: true, name: true } },
-            template: { select: { id: true, name: true, quorum: true } },
+            template: { select: { id: true, name: true, quorum: true, formFields: true } },
             decisions: {
               orderBy: { decidedAt: "asc" },
               include: { approver: { select: { id: true, name: true } } },
