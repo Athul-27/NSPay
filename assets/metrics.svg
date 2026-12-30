@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="210" viewBox="0 0 1200 210" font-family="'Segoe UI',Arial,sans-serif">
+  <rect x="1" y="1" width="1198" height="208" rx="16" fill="#0b0b14" stroke="#1e1e2e" stroke-width="2"/>
+  <text x="40" y="44" fill="#818cf8" font-size="13" font-weight="700" letter-spacing="3">NSPAY AT A GLANCE</text>
+  <line x1="227" y1="66" x2="227" y2="186" stroke="#1e1e2e" stroke-width="1.5"/>
+  <line x1="413" y1="66" x2="413" y2="186" stroke="#1e1e2e" stroke-width="1.5"/>
+  <line x1="600" y1="66" x2="600" y2="186" stroke="#1e1e2e" stroke-width="1.5"/>
+  <line x1="787" y1="66" x2="787" y2="186" stroke="#1e1e2e" stroke-width="1.5"/>
+  <line x1="973" y1="66" x2="973" y2="186" stroke="#1e1e2e" stroke-width="1.5"/>
+  <circle cx="133" cy="62" r="4" fill="#818cf8"/>
+  <circle cx="320" cy="62" r="4" fill="#22d3ee"/>
+  <circle cx="507" cy="62" r="4" fill="#34d399"/>
+  <circle cx="693" cy="62" r="4" fill="#fbbf24"/>
+  <circle cx="880" cy="62" r="4" fill="#fb7185"/>
+  <circle cx="1067" cy="62" r="4" fill="#a78bfa"/>
+  <text x="133" y="140" font-size="46" font-weight="700" fill="#818cf8" text-anchor="middle">361</text>
+  <text x="133" y="170" font-size="13.5" fill="#9ca3af" text-anchor="middle">unit tests passing</text>
+  <text x="320" y="140" font-size="46" font-weight="700" fill="#22d3ee" text-anchor="middle">9</text>
+  <text x="320" y="170" font-size="13.5" fill="#9ca3af" text-anchor="middle">currencies &#8594; INR</text>
+  <text x="507" y="140" font-size="46" font-weight="700" fill="#34d399" text-anchor="middle">10</text>
+  <text x="507" y="170" font-size="13.5" fill="#9ca3af" text-anchor="middle">demo accounts</text>
+  <text x="693" y="140" font-size="46" font-weight="700" fill="#fbbf24" text-anchor="middle">60+</text>
+  <text x="693" y="170" font-size="13.5" fill="#9ca3af" text-anchor="middle">seeded requests</text>
+  <text x="880" y="140" font-size="46" font-weight="700" fill="#fb7185" text-anchor="middle">Hybrid</text>
+  <text x="880" y="170" font-size="13.5" fill="#9ca3af" text-anchor="middle">LLM chat + rule intake</text>
+  <text x="1067" y="140" font-size="46" font-weight="700" fill="#a78bfa" text-anchor="middle">5</text>
+  <text x="1067" y="170" font-size="13.5" fill="#9ca3af" text-anchor="middle">receipts per request</text>
+</svg>

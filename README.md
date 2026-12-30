@@ -1,37 +1,42 @@
+<a id="top"></a>
+
 <div align="center">
 
-# NSPay
+<img src="assets/nspay-banner.png" alt="NSPay — AI-native procurement and travel command center" width="100%">
 
-**Every rupee, accounted for.**
+<br>
 
-**The AI-native procurement & travel command center.**
-Type what you need in plain language → NSPay parses it, checks policy & budget,
-routes it through multi-step approvals, and rolls every rupee up into
-monthly project spend in INR.
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
+[![Express 5](https://img.shields.io/badge/Express-5-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Prisma 6](https://img.shields.io/badge/Prisma-6-2D3748?style=flat-square&logo=prisma&logoColor=white)](https://www.prisma.io)
+[![Tailwind v4](https://img.shields.io/badge/Tailwind-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev)
 
-[![React 19](https://img.shields.io/badge/React_19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
-[![Express 5](https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL_18-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Prisma 6](https://img.shields.io/badge/Prisma_6-2D3748?style=for-the-badge&logo=prisma&logoColor=white)](https://www.prisma.io)
-[![Tailwind v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
-[![Vite 8](https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev)
+<br>
 
-[![Tests](https://img.shields.io/badge/unit_tests-361_passing-22c55e?style=flat-square)](#-running-tests)
+[![Tests](https://img.shields.io/badge/tests-361_passing-22c55e?style=flat-square)](#-running-tests)
 [![Status](https://img.shields.io/badge/status-demo_ready-b91c1c?style=flat-square)](#-the-60-second-demo)
-[![AI](https://img.shields.io/badge/AI_hybrid-LLM_chat_%2B_rule_based_intake-a855f7?style=flat-square)](#-see-it-in-motion)
+[![AI](https://img.shields.io/badge/AI-hybrid_LLM_%2B_rules-a855f7?style=flat-square)](#-see-it-in-motion)
 [![Currencies](https://img.shields.io/badge/currencies-9_to_INR-f59e0b?style=flat-square)](#-features)
 
-[![Quick start](https://img.shields.io/badge/Quick_start-000000?style=for-the-badge)](#-quick-start)
-[![60-second demo](https://img.shields.io/badge/60_second_demo-111111?style=for-the-badge)](#-the-60-second-demo)
-[![Presenter runbook](https://img.shields.io/badge/demo_runbook-1a1a1a?style=for-the-badge)](DEMO.md)
+<br>
 
-<img src="assets/nspay-banner.png" alt="NSPay banner" width="100%" />
+[![Quick start](https://img.shields.io/badge/Quick_start-0E7490?style=for-the-badge)](#-quick-start)
+[![See it in motion](https://img.shields.io/badge/See_it_in_motion-6D28D9?style=for-the-badge)](#-see-it-in-motion)
+[![60-second demo](https://img.shields.io/badge/60_second_demo-16A34A?style=for-the-badge)](#-the-60-second-demo)
+[![Features](https://img.shields.io/badge/Features-B45309?style=for-the-badge)](#-features)
+[![API](https://img.shields.io/badge/API-334155?style=for-the-badge)](#-api-overview)
+[![Security](https://img.shields.io/badge/Security-7F1D1D?style=for-the-badge)](#-security-plainly-explained)
 
 </div>
 
-> **Describe it once.** No forms to fight: a sentence becomes a structured,
-> budget-checked, approval-routed request — and every rupee lands in the rollup.
+<img src="assets/metrics.svg" alt="NSPay at a glance: 361 unit tests, 9 currencies to INR, 10 demo accounts, 60+ seeded requests, hybrid AI intake, 5 receipts per request" width="100%">
+
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
 
 ## 🚀 Quick start
 
@@ -80,6 +85,10 @@ cd client && npm install && npm run dev   # → http://localhost:5173
 > Health check: **http://localhost:4000/health** · Demo logins: [below](#-demo-accounts) ·
 > Full presenter runbook: [DEMO.md](DEMO.md) · Stage script: [short-demo.md](short-demo.md)
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🤖 See it in motion
 
 A floating **NSPay Assistant** lives in the corner of every page. It is
@@ -104,6 +113,32 @@ hands off to a fully prefilled editable form (**Review in form**), and routes
 travel requests to the Travel page. Submitting a card starts approval routing
 immediately — with confirm-before-submit safety built in.
 
+### The intake core
+
+Dates like *"by Dec 25"* become real deadlines — ordinals, day-before-month
+and rolled-over past dates included (`server/src/services/intake.ts`):
+
+```ts
+const yearToken = m[3] ?? m[6] ?? m[8];
+let year: number;
+if (yearToken) {
+  year = parseInt(yearToken, 10);
+} else {
+  const now = new Date();
+  year = now.getFullYear();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (new Date(year, monthIndex, day).getTime() < todayMid.getTime()) year += 1;
+}
+```
+
+### Request pipeline
+
+<img src="assets/flow.svg" alt="Request flow: your sentence, AI intake, budget gate, approval chain, PAID, INR rollup" width="100%">
+
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🎬 The 60-Second Demo
 
 1. 🧑‍💻 Log in as `requester@demo.com` → **chat bubble** →
@@ -124,8 +159,13 @@ immediately — with confirm-before-submit safety built in.
 8. 👑 Admin → **Projects & Rates** → tune a project budget or FX rate →
    over-budget requests now get **hard-blocked** instantly.
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🔑 Demo Accounts
 
+> [!IMPORTANT]
 > All passwords: **`password123`** 🤫
 
 | 👤 Email | 🏢 Department | 🎭 Role |
@@ -140,6 +180,10 @@ immediately — with confirm-before-submit safety built in.
 | `approver@demo.com` | Management | ✅ APPROVER (step 1) |
 | `approver2@demo.com` | Finance | ✅ APPROVER (step 2) |
 | `admin@demo.com` | IT | 👑 ADMIN |
+
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
 
 ## ✨ Features
 
@@ -158,14 +202,18 @@ immediately — with confirm-before-submit safety built in.
 | 🔔 | **Notifications** | Every approval step, rejection, payment and reimbursement fires an in-app notification. |
 | 🎨 | **Ramp-caliber UI** | Dark mode, animations, accessible modals, currency-scatter login screen. |
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🏗️ Architecture
 
 ```
- ┌─────────────────────┐      REST / JSON      ┌──────────────────────┐
- │   React 19 SPA      │ ────────────────────► │   Express 5 API      │
- │   Vite · Tailwind 4 │ ◄──────────────────── │   TypeScript · Zod   │
- │   Chat Assistant    │      JWT Bearer       ├──────────────────────┤
- └─────────────────────┘                       │  Service Layer       │
+  ┌─────────────────────┐      REST / JSON      ┌──────────────────────┐
+  │   React 19 SPA      │ ────────────────────► │   Express 5 API      │
+  │   Vite · Tailwind 4 │ ◄──────────────────── │   TypeScript · Zod   │
+  │   Chat Assistant    │      JWT Bearer       ├──────────────────────┤
+  └─────────────────────┘                       │  Service Layer       │
                                                 │  lifecycle · intake  │
                                                 │  policy · rollup     │
                                                 │  duplicate · export  │
@@ -179,6 +227,10 @@ immediately — with confirm-before-submit safety built in.
                                                 │   + /uploads (disk)  │
                                                 └──────────────────────┘
 ```
+
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
 
 ## 📡 API Overview
 
@@ -207,6 +259,10 @@ immediately — with confirm-before-submit safety built in.
 | 📈 GET | `/api/dashboard/report` | company-paid vs employee-paid vs pending vs awaiting · 6-month split · travel variance |
 | 📤 GET | `/api/export/requests.xlsx` · `/requests.pdf` | filtered exports |
 | 👑 * | `/api/admin/users` · `/templates` · `/policies` · `/projects` · `/rates` | roles, amount-banded chains, budget limits, project budgets, FX rates |
+
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
 
 ## 🛡️ Security, plainly explained
 
@@ -249,6 +305,10 @@ immediately — with confirm-before-submit safety built in.
 | Duplicate hygiene | request dedupe: INR amount within **1%** AND title Jaccard ≥ **0.5** OR description Jaccard ≥ **0.8** (same requester, recent window); orphaned uploads unlinked on failed DB writes; receipt duplicate scan is scoped, not table-wide |
 | Receipt downloads | client fetches via Bearer blob (`downloadFile` in `client/src/lib/api.ts`) |
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🛠️ Tech Stack
 
 | **Layer** | **Technology** |
@@ -261,6 +321,10 @@ immediately — with confirm-before-submit safety built in.
 | 📤 Reports | ExcelJS · PDFKit |
 | 🧪 Tests | Vitest — **361 unit tests** · Playwright E2E helpers |
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🧪 Running Tests
 
 ```bash
@@ -268,10 +332,16 @@ cd server && npx vitest run        # ✅ 361 passing
 cd client && npm run build         # production build (tsc + vite)
 ```
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 🗂️ Project Map
 
 <details>
 <summary><b>Explore the source tree</b></summary>
+
+<br>
 
 ```text
 NSPay/
@@ -280,7 +350,7 @@ NSPay/
 ├── DEMO.md                    # presenter runbook (personas, demo data map)
 ├── short-demo.md              # 5-act, 60-second stage script
 ├── PLAN.md                    # build plan & phases
-├── assets/                    # banner + imagery
+├── assets/                    # banner · metrics · flow · dividers
 ├── server/
 │   ├── prisma/                # schema · seed · seed-demo (bulk volume)
 │   ├── scripts/               # seed-demo.ts (curated [Demo] storyline)
@@ -306,10 +376,16 @@ NSPay/
 
 </details>
 
+<div align="center">
+  <img src="assets/divider.svg" alt="" width="72%">
+</div>
+
 ## 📝 Good to know
 
-- **Demo data is idempotent** — re-running any seeder is safe; full reset order:
-  `prisma migrate reset` → `db:seed` → `db:seed:demo` → `seed:demo`.
+> [!NOTE]
+> **Demo data is idempotent** — re-running any seeder is safe; full reset order:
+> `prisma migrate reset` → `db:seed` → `db:seed:demo` → `seed:demo`.
+
 - **LLM key is optional** — chat degrades gracefully without one; the
   rule-based intake card keeps working either way.
 - **Windows one-click**, manual start anywhere Node 20+ runs.
@@ -320,14 +396,16 @@ NSPay/
 
 <div align="center">
 
+<img src="assets/divider.svg" width="72%">
+
 <img src="client/public/favicon.svg" width="48" alt="NSPay icon" />
 
-**NSPay**
-
-*Every rupee, accounted for.*
+**NSPay — every rupee, accounted for.**
 
 [Quick start](#-quick-start) · [60-second demo](#-the-60-second-demo) · [DEMO.md](DEMO.md) · [short-demo.md](short-demo.md)
 
 Built for the hackathon. Designed like production. 💪
+
+<a href="#top">Back to top ↑</a>
 
 </div>
